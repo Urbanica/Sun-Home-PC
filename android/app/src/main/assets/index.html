@@ -1051,21 +1051,16 @@
 <!-- Toast Banner -->
 <div class="toast-banner" id="toastBanner"></div>
 
-<!-- Phone Remote QR Modal -->
+<!-- Phone App QR Modal -->
 <div class="modal-backdrop" id="phoneModal" onclick="if(event.target===this) closePhoneModal()">
   <div class="modal-card">
     <div style="font-size:16px;font-weight:700;">Sun Home для Android</div>
-    <div class="m3-seg" id="qrKindSeg" style="width:100%;grid-template-columns:repeat(3,1fr);">
-      <button class="active" data-kind="apk" onclick="setQrKind('apk')">Wi-Fi APK</button>
-      <button data-kind="gh" onclick="setQrKind('gh')">GitHub APK</button>
-      <button data-kind="web" onclick="setQrKind('web')">Веб-пульт</button>
-    </div>
-    <div id="phoneModalHint" style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
-      Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk.
+    <div style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
+      Наведите камеру телефона на QR-код, чтобы скачать SunHome.apk с GitHub.
     </div>
     <div class="qr-box" id="qrBox"></div>
     <div class="row" style="width:100%;">
-      <select class="grow" id="remoteUrlSelect" onchange="onRemoteUrlChange()"></select>
+      <input type="text" class="grow" id="githubApkUrl" readonly value="https://github.com/Urbanica/Sun-Home-PC/releases/latest/download/SunHome.apk" />
       <button class="m3-btn tonal" id="copyUrlBtn" onclick="copyRemoteUrl()">Копия</button>
     </div>
     <button class="m3-btn filled" style="width:100%;" onclick="closePhoneModal()">Готово</button>
@@ -1566,42 +1561,19 @@ function pushSettings() {
   });
 }
 
-let qrKind = "apk";
 const GITHUB_APK_URL = "https://github.com/Urbanica/Sun-Home-PC/releases/latest/download/SunHome.apk";
-function currentQrUrl() {
-  if (qrKind === "gh") return GITHUB_APK_URL;
-  const base = document.getElementById("remoteUrlSelect").value || "";
-  if (!base) return "";
-  return qrKind === "apk" ? `${base}/SunHome.apk` : base;
-}
-function setQrKind(kind) {
-  qrKind = kind;
-  document.querySelectorAll("#qrKindSeg button").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
-  document.getElementById("phoneModalHint").textContent = kind === "gh"
-    ? "Отсканируйте QR на телефоне — скачает SunHome.apk напрямую с GitHub Releases (без локальной сети)."
-    : (kind === "apk"
-      ? "Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk."
-      : "Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».");
-  onRemoteUrlChange();
-}
-function openPhoneModal() {
+async function openPhoneModal() {
   document.getElementById("phoneModal").classList.add("open");
-  onRemoteUrlChange();
+  if (IS_DESKTOP && window.pywebview?.api) {
+    const svg = await window.pywebview.api.get_qr_svg(GITHUB_APK_URL);
+    document.getElementById("qrBox").innerHTML = svg;
+  }
 }
 function closePhoneModal() {
   document.getElementById("phoneModal").classList.remove("open");
 }
-async function onRemoteUrlChange() {
-  const url = currentQrUrl();
-  if (url && IS_DESKTOP && window.pywebview?.api) {
-    const svg = await window.pywebview.api.get_qr_svg(url);
-    document.getElementById("qrBox").innerHTML = svg;
-  }
-}
 function copyRemoteUrl() {
-  const url = currentQrUrl();
-  if (!url) return;
-  navigator.clipboard?.writeText(url);
+  navigator.clipboard?.writeText(GITHUB_APK_URL);
   const btn = document.getElementById("copyUrlBtn");
   btn.textContent = "Скопировано";
   setTimeout(() => btn.textContent = "Копия", 1400);
@@ -1747,15 +1719,8 @@ window.appCallbacks = {
     renderPowerButtons();
   },
   applySavedSettings(data, devices, monitors, autostart, remote) {
-    if (remote && Array.isArray(remote.urls)) {
-      const rSel = document.getElementById("remoteUrlSelect");
-      rSel.innerHTML = "";
-      remote.urls.forEach(u => {
-        const opt = document.createElement("option");
-        opt.value = u; opt.textContent = u;
-        rSel.appendChild(opt);
-      });
-      if (remote.qrSvg) document.getElementById("qrBox").innerHTML = remote.qrSvg;
+    if (remote && remote.qrSvg) {
+      document.getElementById("qrBox").innerHTML = remote.qrSvg;
     }
     window.appCallbacks.onDevices(devices, data.device_address);
     const monSel = document.getElementById("ambiMonitor");
@@ -1944,22 +1909,6 @@ window.addEventListener("DOMContentLoaded", async () => {
       window.AndroidBridge.onUiReady();
     } catch (_e) {
     }
-    return;
-  }
-  if (location.protocol.startsWith("http")) {
-    document.body.classList.add("mobile-mode");
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
-    try {
-      const res = await fetch("/api/init");
-      const init = await res.json();
-      if (init) {
-        remoteVer = init.ver || 0;
-        window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || [], false, null);
-        if (init.liveState) window.appCallbacks.applyLiveState(init.liveState);
-      }
-    } catch (_e) {
-    }
-    mobilePollLoop();
   }
 });
 </script>

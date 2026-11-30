@@ -149,6 +149,8 @@ class SunHomeApi:
         self._disc_sock: Optional[socket.socket] = None
         self._quitting = False
         self._applied_on_connect = False
+        self._manual_disconnect = False
+        self._last_ble_retry = 0.0
 
         self._ev_lock = threading.Lock()
         self._events: deque[tuple[str, Any]] = deque(maxlen=64)
@@ -300,9 +302,8 @@ class SunHomeApi:
         return items, primary_idx
 
     def _get_remote_info(self) -> dict[str, Any]:
-        ips = _get_lan_ips()
-        urls = [f"http://{ip}:{REMOTE_PORT}" for ip in ips]
-        return {"urls": urls, "primaryUrl": urls[0], "qrSvg": _make_qr_svg(urls[0])}
+        gh_url = "https://github.com/Urbanica/Sun-Home-PC/releases/latest/download/SunHome.apk"
+        return {"urls": [gh_url], "primaryUrl": gh_url, "qrSvg": _make_qr_svg(gh_url)}
 
     def get_init_payload(self, connect_if_needed: bool = False) -> dict[str, Any]:
         monitors, primary_idx = self._list_monitors()
@@ -343,8 +344,10 @@ class SunHomeApi:
 
     def toggle_connect(self, address: str) -> None:
         if self._ble.is_connected:
+            self._manual_disconnect = True
             self._ble.disconnect()
         elif address:
+            self._manual_disconnect = False
             self._live_state["connecting"] = True
             self._live_state["statusMsg"] = f"Подключение к {address}..."
             self._bump_ver()
@@ -696,6 +699,21 @@ class SunHomeApi:
     def _clock_loop(self) -> None:
         while not self._quitting:
             now = datetime.now()
+            now_mono = time.monotonic()
+            if (
+                not self._ble.is_connected
+                and not self._live_state.get("connecting", False)
+                and not self._manual_disconnect
+                and now_mono - self._last_ble_retry >= 4.0
+            ):
+                self._last_ble_retry = now_mono
+                addr = self._settings.get("device_address", DEFAULT_ADDRESS)
+                if addr:
+                    self._live_state["connecting"] = True
+                    self._live_state["statusMsg"] = f"Поиск {addr}..."
+                    self._push_event("connection", {"connected": False, "connecting": True, "msg": f"Поиск {addr}..."})
+                    self._ble.connect(addr)
+
             if self._countdown_target is not None:
                 secs = int((self._countdown_target - now).total_seconds())
                 if secs <= 0:
@@ -792,21 +810,6 @@ class SunHomeApi:
 
 
 def _start_remote_server(api: SunHomeApi) -> Optional[ThreadingHTTPServer]:
-    manifest_bytes = json.dumps(
-        {
-            "name": "Sun Home",
-            "short_name": "Sun Home",
-            "start_url": "/",
-            "display": "standalone",
-            "background_color": "#120f17",
-            "theme_color": "#120f17",
-            "icons": [{"src": "/assets/app_icon.png", "sizes": "256x256", "type": "image/png"}],
-        },
-        ensure_ascii=False,
-    ).encode("utf-8")
-
-    sw_bytes = b"self.addEventListener('fetch', function() {});\n"
-
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, _format, *_args) -> None:
             pass
@@ -822,24 +825,7 @@ def _start_remote_server(api: SunHomeApi) -> Optional[ThreadingHTTPServer]:
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
-            if path in ("/", "/index.html"):
-                self._send(200, UI_PATH.read_bytes(), "text/html; charset=utf-8")
-            elif path == "/manifest.webmanifest":
-                self._send(200, manifest_bytes, "application/manifest+json; charset=utf-8")
-            elif path == "/sw.js":
-                self._send(200, sw_bytes, "application/javascript; charset=utf-8")
-            elif path == "/assets/app_icon.png" and ICON_PNG.exists():
-                self._send(200, ICON_PNG.read_bytes(), "image/png")
-            elif path == "/SunHome.apk" and (APP_DIR / "SunHome.apk").exists():
-                apk_bytes = (APP_DIR / "SunHome.apk").read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/vnd.android.package-archive")
-                self.send_header("Content-Disposition", 'attachment; filename="SunHome.apk"')
-                self.send_header("Content-Length", str(len(apk_bytes)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(apk_bytes)
-            elif path == "/api/init":
+            if path == "/api/init":
                 data = json.dumps(api.get_init_payload(connect_if_needed=False), ensure_ascii=False).encode("utf-8")
                 self._send(200, data, "application/json; charset=utf-8")
             elif path == "/api/poll":

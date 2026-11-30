@@ -129,6 +129,11 @@ class MainActivity : AppCompatActivity() {
         if (::engine.isInitialized) engine.onAppPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (::engine.isInitialized) engine.onAppStop()
+    }
+
     override fun onDestroy() {
         if (::engine.isInitialized) engine.shutdown()
         super.onDestroy()

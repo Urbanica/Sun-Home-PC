@@ -64,6 +64,24 @@ class SunHomeEngine(
     private var appPaused = false
 
     @Volatile
+    private var uiInitialized = false
+
+    @Volatile
+    private var bleReleasedOnBackground = false
+
+    private val bgReleaseRunnable = Runnable {
+        if (appPaused && activeTransport == "ble" && bleManager.isConnected && !micSync.isRunning) {
+            bleReleasedOnBackground = true
+            bleManager.disconnect(silent = true)
+            emit("connection", JSONObject().apply {
+                put("connected", false)
+                put("connecting", false)
+                put("msg", "BLE освобождён в фоне")
+            })
+        }
+    }
+
+    @Volatile
     private var appliedOnBleConnect = false
 
     private val settingsObj: JSONObject = loadSavedSettings()
@@ -226,19 +244,33 @@ class SunHomeEngine(
     }
 
     fun onUiReady() {
+        uiInitialized = true
         emitTransportMeta()
         startConnectionFlow()
     }
 
     fun onAppResume() {
         appPaused = false
-        if (activeTransport == "wifi" && !wifiPolling) {
+        mainHandler.removeCallbacks(bgReleaseRunnable)
+        if (!uiInitialized) return
+        if (bleReleasedOnBackground || (activeTransport == "ble" && !bleManager.isConnected) || (connMode == "auto" && activeTransport == "wifi" && !wifiConnected)) {
+            bleReleasedOnBackground = false
+            startConnectionFlow()
+        } else if (activeTransport == "wifi" && !wifiPolling) {
             startWifiPollLoop()
         }
     }
 
     fun onAppPause() {
         appPaused = true
+    }
+
+    fun onAppStop() {
+        appPaused = true
+        mainHandler.removeCallbacks(bgReleaseRunnable)
+        if (activeTransport == "ble" && bleManager.isConnected && !micSync.isRunning) {
+            mainHandler.postDelayed(bgReleaseRunnable, 3000L)
+        }
     }
 
     fun shutdown() {
