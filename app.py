@@ -39,7 +39,7 @@ SETTINGS_PATH = APP_DIR / "settings.json"
 ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
 ICON_PNG = RESOURCE_DIR / "assets" / "app_icon.png"
 SINGLE_INSTANCE_PORT = 47391
-REMOTE_PORT = 8765
+REMOTE_PORT = 47865
 AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_VALUE_NAME = "SunHomePC"
 
