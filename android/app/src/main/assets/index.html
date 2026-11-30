@@ -1055,8 +1055,9 @@
 <div class="modal-backdrop" id="phoneModal" onclick="if(event.target===this) closePhoneModal()">
   <div class="modal-card">
     <div style="font-size:16px;font-weight:700;">Sun Home для Android</div>
-    <div class="m3-seg" id="qrKindSeg" style="width:100%;grid-template-columns:repeat(2,1fr);">
-      <button class="active" data-kind="apk" onclick="setQrKind('apk')">Скачать APK</button>
+    <div class="m3-seg" id="qrKindSeg" style="width:100%;grid-template-columns:repeat(3,1fr);">
+      <button class="active" data-kind="apk" onclick="setQrKind('apk')">Wi-Fi APK</button>
+      <button data-kind="gh" onclick="setQrKind('gh')">GitHub APK</button>
       <button data-kind="web" onclick="setQrKind('web')">Веб-пульт</button>
     </div>
     <div id="phoneModalHint" style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
@@ -1566,7 +1567,9 @@ function pushSettings() {
 }
 
 let qrKind = "apk";
+const GITHUB_APK_URL = "https://github.com/Urbanica/Sun-Home-PC/releases/latest/download/SunHome.apk";
 function currentQrUrl() {
+  if (qrKind === "gh") return GITHUB_APK_URL;
   const base = document.getElementById("remoteUrlSelect").value || "";
   if (!base) return "";
   return qrKind === "apk" ? `${base}/SunHome.apk` : base;
@@ -1574,9 +1577,11 @@ function currentQrUrl() {
 function setQrKind(kind) {
   qrKind = kind;
   document.querySelectorAll("#qrKindSeg button").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
-  document.getElementById("phoneModalHint").textContent = kind === "apk"
-    ? "Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk."
-    : "Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».";
+  document.getElementById("phoneModalHint").textContent = kind === "gh"
+    ? "Отсканируйте QR на телефоне — скачает SunHome.apk напрямую с GitHub Releases (без локальной сети)."
+    : (kind === "apk"
+      ? "Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk."
+      : "Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».");
   onRemoteUrlChange();
 }
 function openPhoneModal() {

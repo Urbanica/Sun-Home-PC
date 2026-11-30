@@ -2,6 +2,14 @@
 
 Контроллер для двойных Bluetooth (BLE) ламп **Sun Home / iStar / QH-Tek (`com.qh.mlight`)** в стиле **Material Design 3 Expressive** — десктопное приложение для Windows (`SunHomePC.exe`) и нативное приложение для Android (`SunHome.apk`).
 
+## Скачать на Android (QR-код)
+Наведи камеру телефона на QR-код, чтобы скачать последнюю версию **`SunHome.apk`** напрямую с GitHub Releases:
+
+<img src="assets/github_apk_qr.png" alt="QR-код для скачивания SunHome.apk с GitHub" width="220" />
+
+- Прямая ссылка на APK: **[SunHome.apk (Latest Release)](https://github.com/Urbanica/Sun-Home-PC/releases/latest/download/SunHome.apk)**
+- Все релизы (Windows + Android): **[GitHub Releases](https://github.com/Urbanica/Sun-Home-PC/releases)**
+
 ## Возможности
 * **Две независимые зоны (`Star5`):**
   * **Передняя подсветка (Стол):** режимы *Смешанный / Тёплый (WW) / Холодный (CW)*, яркость `3–100%`, быстрые пресеты.
