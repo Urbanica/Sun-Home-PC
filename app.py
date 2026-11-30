@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+import winreg
 from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -33,6 +34,42 @@ SETTINGS_PATH = APP_DIR / "settings.json"
 ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
 ICON_PNG = RESOURCE_DIR / "assets" / "app_icon.png"
 SINGLE_INSTANCE_PORT = 47391
+AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUTOSTART_VALUE_NAME = "SunHomePC"
+
+
+def _autostart_command() -> str:
+    if IS_FROZEN:
+        return f'"{Path(sys.executable).resolve()}" --minimized'
+    pythonw = Path(sys.executable).resolve().with_name("pythonw.exe")
+    exe = pythonw if pythonw.exists() else Path(sys.executable).resolve()
+    return f'"{exe}" "{Path(__file__).resolve()}" --minimized'
+
+
+def _get_autostart_enabled() -> bool:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_REG_PATH, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, AUTOSTART_VALUE_NAME)
+            return bool(val)
+    except FileNotFoundError:
+        return False
+    except Exception:
+        return False
+
+
+def _set_autostart_enabled(enabled: bool) -> bool:
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART_REG_PATH) as key:
+            if enabled:
+                winreg.SetValueEx(key, AUTOSTART_VALUE_NAME, 0, winreg.REG_SZ, _autostart_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, AUTOSTART_VALUE_NAME)
+                except FileNotFoundError:
+                    pass
+        return _get_autostart_enabled()
+    except Exception:
+        return _get_autostart_enabled()
 
 
 class _POINT(ctypes.Structure):
@@ -198,7 +235,11 @@ class SunHomeApi:
             "settings": self._settings,
             "devices": self._devices,
             "monitors": monitors,
+            "autostart": _get_autostart_enabled(),
         }
+
+    def set_autostart(self, enabled: bool) -> bool:
+        return _set_autostart_enabled(bool(enabled))
 
     def scan_devices(self) -> None:
         self._ble.scan_devices(timeout=4.0)
@@ -549,6 +590,7 @@ def main() -> None:
     api = SunHomeApi()
     api._ipc_sock = ipc_sock
 
+    start_hidden = "--minimized" in sys.argv
     window = webview.create_window(
         "Sun Home PC",
         url=UI_PATH.as_uri(),
@@ -556,6 +598,7 @@ def main() -> None:
         width=480,
         height=760,
         min_size=(430, 660),
+        hidden=start_hidden,
         frameless=True,
         easy_drag=False,
         shadow=True,
