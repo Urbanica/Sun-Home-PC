@@ -2,8 +2,12 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Sun Home PC</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#120f17" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/png" href="/assets/app_icon.png" />
+<title>Sun Home</title>
 <style>
   :root {
     --seed-h: 266;
@@ -36,6 +40,7 @@
     margin: 0;
     padding: 0;
     height: 100%;
+    height: 100dvh;
     background: var(--md-bg);
     color: var(--md-text);
     font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -43,6 +48,53 @@
     overflow: hidden;
     transition: background 0.45s var(--ease);
   }
+  body.mobile-mode .pc-only { display: none !important; }
+  body.mobile-mode .m3-navbar {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  /* QR Modal for Phone Remote */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 6, 12, 0.72);
+    backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s var(--ease);
+  }
+  .modal-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 360px;
+    background: var(--md-surface-2);
+    border-radius: 28px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    transform: scale(0.94);
+    transition: transform 0.25s var(--spring);
+  }
+  .modal-backdrop.open .modal-card { transform: scale(1); }
+  .qr-box {
+    background: #fff;
+    padding: 12px;
+    border-radius: 22px;
+    width: 196px;
+    height: 196px;
+    display: grid;
+    place-items: center;
+  }
+  .qr-box svg { width: 100%; height: 100%; display: block; }
 
   .app {
     display: flex;
@@ -677,7 +729,10 @@
       <span class="lbl" id="statusText">Подключение...</span>
     </button>
 
-    <div class="win-actions">
+    <div class="win-actions pc-only">
+      <button class="icon-btn" onclick="openPhoneModal()" title="Пульт на телефоне (QR-код)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+      </button>
       <button class="icon-btn" onclick="window.pywebview?.api.minimize_win()" title="Свернуть">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h12v2H6z"/></svg>
       </button>
@@ -694,7 +749,7 @@
       <button class="m3-btn" id="scanBtn" onclick="scanDevices()">Поиск</button>
       <button class="m3-btn filled" id="connectBtn" onclick="toggleConnect()">Подключить</button>
     </div>
-    <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+    <div class="row pc-only" style="justify-content:space-between;margin-bottom:8px;">
       <label class="row" style="cursor:pointer;color:var(--md-muted);font-size:12px;">
         <span class="m3-switch">
           <input type="checkbox" id="restoreChk" checked onchange="onSettingInput()" />
@@ -704,7 +759,7 @@
       </label>
       <button class="m3-btn" style="padding:6px 12px;font-size:11.5px;color:#f2b8b5;" onclick="window.pywebview?.api.quit_app()">Выйти</button>
     </div>
-    <div class="row">
+    <div class="row pc-only">
       <label class="row" style="cursor:pointer;color:var(--md-muted);font-size:12px;">
         <span class="m3-switch">
           <input type="checkbox" id="autostartChk" onchange="onAutostartToggle()" />
@@ -950,7 +1005,54 @@
   </nav>
 </div>
 
+<!-- Phone Remote QR Modal -->
+<div class="modal-backdrop" id="phoneModal" onclick="if(event.target===this) closePhoneModal()">
+  <div class="modal-card">
+    <div style="font-size:16px;font-weight:700;">Пульт для телефона</div>
+    <div style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
+      Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».
+    </div>
+    <div class="qr-box" id="qrBox"></div>
+    <div class="row" style="width:100%;">
+      <select class="grow" id="remoteUrlSelect" onchange="onRemoteUrlChange()"></select>
+      <button class="m3-btn tonal" id="copyUrlBtn" onclick="copyRemoteUrl()">Копия</button>
+    </div>
+    <button class="m3-btn filled" style="width:100%;" onclick="closePhoneModal()">Готово</button>
+  </div>
+</div>
+
 <script>
+const CLIENT_ID = Math.random().toString(36).slice(2, 10);
+let IS_DESKTOP = false;
+let remoteVer = 0;
+let lastStreamPost = 0;
+let remoteStreamTimer = null;
+
+function callApi(method, ...args) {
+  if (IS_DESKTOP && window.pywebview?.api) {
+    return window.pywebview.api[method](...args);
+  }
+  const send = () => fetch("/api/cmd", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ method, args, cid: CLIENT_ID }),
+  }).then(r => r.json()).catch(() => null);
+
+  // Coalesce high-frequency slider drags over Wi-Fi (~18 Hz)
+  const isStream = (method === "set_rgb" && args[4]) ||
+    (method === "set_front_white" && args[3]) ||
+    (method === "set_effect" && args[3]);
+  if (isStream) {
+    const now = performance.now();
+    if (now - lastStreamPost < 55) {
+      clearTimeout(remoteStreamTimer);
+      remoteStreamTimer = setTimeout(() => { lastStreamPost = performance.now(); send(); }, 55);
+      return Promise.resolve(null);
+    }
+    lastStreamPost = now;
+  }
+  return send();
+}
 const RGB_PRESETS = [
   ["Красный", [255, 45, 45]],
   ["Оранжевый", [255, 130, 20]],
@@ -1099,7 +1201,7 @@ function pickWheel(ev, stream) {
   state.backMode = "color";
   drawWheel();
   updateDynamicTheme();
-  window.pywebview?.api.set_rgb(rgb[0], rgb[1], rgb[2], state.rgbBr, stream);
+  callApi("set_rgb", rgb[0], rgb[1], rgb[2], state.rgbBr, stream);
 }
 canvas.addEventListener("pointerdown", (e) => {
   draggingWheel = true;
@@ -1170,7 +1272,7 @@ function togglePower(zone) {
   if (zone === "back") state.powerBack = !state.powerBack;
   renderPowerButtons();
   const val = zone === "all" ? state.powerAll : (zone === "front" ? state.powerFront : state.powerBack);
-  window.pywebview?.api.set_power(zone, val);
+  callApi("set_power", zone, val);
   scheduleSave();
 }
 
@@ -1201,7 +1303,7 @@ function onFrontChange(stream) {
   state.powerFront = true;
   document.getElementById("frontToneVal").textContent = `WW ${ww} / CW ${cw}`;
   renderPowerButtons();
-  window.pywebview?.api.set_front_white(ww, cw, br, stream);
+  callApi("set_front_white", ww, cw, br, stream);
   if (!stream) scheduleSave();
 }
 
@@ -1212,7 +1314,7 @@ function applyFrontPreset(ww, cw, br) {
   document.getElementById("frontBrVal").textContent = `${br}%`;
   document.getElementById("frontToneVal").textContent = `WW ${ww} / CW ${cw}`;
   renderPowerButtons();
-  window.pywebview?.api.set_front_white(ww, cw, br, false);
+  callApi("set_front_white", ww, cw, br, false);
   scheduleSave();
 }
 
@@ -1224,7 +1326,7 @@ function applyRgbPreset(rgb) {
   state.hue = h; state.sat = s;
   drawWheel();
   renderPowerButtons();
-  window.pywebview?.api.set_rgb(rgb[0], rgb[1], rgb[2], state.rgbBr, false);
+  callApi("set_rgb", rgb[0], rgb[1], rgb[2], state.rgbBr, false);
   scheduleSave();
 }
 
@@ -1236,9 +1338,9 @@ function onRgbBrChange(stream) {
   document.getElementById("effBrVal").textContent = `${br}%`;
   updateDynamicTheme();
   if (state.backMode === "effect") {
-    window.pywebview?.api.set_effect(state.effectId, state.effectSpeed, br, stream);
+    callApi("set_effect", state.effectId, state.effectSpeed, br, stream);
   } else {
-    window.pywebview?.api.set_rgb(state.rgb[0], state.rgb[1], state.rgb[2], br, stream);
+    callApi("set_rgb", state.rgb[0], state.rgb[1], state.rgb[2], br, stream);
   }
   if (!stream) scheduleSave();
 }
@@ -1249,7 +1351,7 @@ function selectEffect(id) {
   state.powerBack = true;
   document.querySelectorAll(".eff-pill").forEach(b => b.classList.toggle("active", parseInt(b.dataset.id, 10) === id));
   renderPowerButtons();
-  window.pywebview?.api.set_effect(id, state.effectSpeed, state.rgbBr, false);
+  callApi("set_effect", id, state.effectSpeed, state.rgbBr, false);
   scheduleSave();
 }
 
@@ -1258,7 +1360,7 @@ function onEffectSlider(stream) {
   state.effectSpeed = sp;
   state.backMode = "effect";
   document.getElementById("effSpeedVal").textContent = `${sp}%`;
-  window.pywebview?.api.set_effect(state.effectId, sp, state.rgbBr, stream);
+  callApi("set_effect", state.effectId, sp, state.rgbBr, stream);
   if (!stream) scheduleSave();
 }
 
@@ -1272,7 +1374,7 @@ function startPicker() {
   const btn = document.getElementById("pickerBtn");
   btn.disabled = true;
   btn.textContent = "Наведите...";
-  window.pywebview?.api.start_picker();
+  callApi("start_picker");
 }
 
 function toggleAmbilight() {
@@ -1281,19 +1383,19 @@ function toggleAmbilight() {
   btn.classList.toggle("filled", state.ambiRunning);
   btn.textContent = state.ambiRunning ? "Ambilight ВКЛ" : "Ambilight";
   const monIdx = parseInt(document.getElementById("ambiMonitor").value || "1", 10);
-  window.pywebview?.api.toggle_ambilight(state.ambiRunning, state.rgbBr, monIdx);
+  callApi("toggle_ambilight", state.ambiRunning, state.rgbBr, monIdx);
 }
 
 function onAmbiMonitorChange() {
   const monIdx = parseInt(document.getElementById("ambiMonitor").value || "1", 10);
-  window.pywebview?.api.set_ambi_monitor(monIdx);
+  callApi("set_ambi_monitor", monIdx);
   scheduleSave();
 }
 
 function onSmoothnessChange(stream) {
   const val = parseInt(document.getElementById("smoothnessSlider").value, 10);
   document.getElementById("smoothnessVal").textContent = `${val}%`;
-  window.pywebview?.api.set_smoothness(val);
+  callApi("set_smoothness", val);
   if (!stream) scheduleSave();
 }
 
@@ -1302,7 +1404,7 @@ function onAudioParams() {
   const mode = document.getElementById("audioMode").value;
   const sens = parseInt(document.getElementById("audioSens").value, 10);
   document.getElementById("sensVal").textContent = `${(sens / 10).toFixed(1)}x`;
-  window.pywebview?.api.update_audio(src, mode, sens / 10.0, state.rgb);
+  callApi("update_audio", src, mode, sens / 10.0, state.rgb);
   scheduleSave();
 }
 
@@ -1313,24 +1415,24 @@ function toggleMusic() {
   btn.textContent = state.musicRunning ? "Остановить светомузыку" : "Запустить светомузыку";
   if (!state.musicRunning) eqBars.forEach(b => b.style.height = "8px");
   onAudioParams();
-  window.pywebview?.api.toggle_music(state.musicRunning);
+  callApi("toggle_music", state.musicRunning);
 }
 
 function toggleCountdown() {
   const act = document.getElementById("cdAction").value;
   const mins = parseInt(document.getElementById("cdMinutes").value, 10) || 30;
-  window.pywebview?.api.toggle_countdown(act, mins);
+  callApi("toggle_countdown", act, mins);
 }
 
 function scanDevices() {
   const btn = document.getElementById("scanBtn");
   btn.disabled = true; btn.textContent = "Поиск...";
-  window.pywebview?.api.scan_devices();
+  callApi("scan_devices");
 }
 
 function toggleConnect() {
   const sel = document.getElementById("deviceSelect");
-  window.pywebview?.api.toggle_connect(sel.value);
+  callApi("toggle_connect", sel.value);
 }
 
 let saveTimer = null;
@@ -1349,9 +1451,8 @@ async function onAutostartToggle() {
 }
 
 function pushSettings() {
-  if (!window.pywebview) return;
   const sel = document.getElementById("deviceSelect");
-  window.pywebview.api.save_ui_settings({
+  callApi("save_ui_settings", {
     device_address: sel.value,
     device_label: sel.options[sel.selectedIndex]?.text || "",
     restore_on_connect: document.getElementById("restoreChk").checked,
@@ -1380,6 +1481,27 @@ function pushSettings() {
     sch_off_enabled: document.getElementById("schOffChk").checked,
     sch_off_time: document.getElementById("schOffTime").value,
   });
+}
+
+function openPhoneModal() {
+  document.getElementById("phoneModal").classList.add("open");
+}
+function closePhoneModal() {
+  document.getElementById("phoneModal").classList.remove("open");
+}
+async function onRemoteUrlChange() {
+  const url = document.getElementById("remoteUrlSelect").value;
+  if (IS_DESKTOP && window.pywebview?.api) {
+    const svg = await window.pywebview.api.get_qr_svg(url);
+    document.getElementById("qrBox").innerHTML = svg;
+  }
+}
+function copyRemoteUrl() {
+  const url = document.getElementById("remoteUrlSelect").value;
+  navigator.clipboard?.writeText(url);
+  const btn = document.getElementById("copyUrlBtn");
+  btn.textContent = "Скопировано";
+  setTimeout(() => btn.textContent = "Копия", 1400);
 }
 
 // Callbacks from Python
@@ -1461,7 +1583,74 @@ window.appCallbacks = {
     document.getElementById("cdBtn").textContent = running ? "Стоп" : "Старт";
     document.getElementById("cdDisplay").textContent = text.replace(":", " : ");
   },
-  applySavedSettings(data, devices, monitors, autostart) {
+  applyLiveState(s) {
+    if (!s) return;
+    window.appCallbacks.onConnection(!!s.connected, !!s.connecting, s.statusMsg || "");
+    state.powerAll = s.powerAll !== false;
+    state.powerFront = s.powerFront !== false;
+    state.powerBack = s.powerBack !== false;
+
+    state.frontWW = s.frontWW ?? state.frontWW;
+    state.frontCW = s.frontCW ?? state.frontCW;
+    state.frontBr = s.frontBr ?? state.frontBr;
+    document.getElementById("frontBr").value = state.frontBr;
+    document.getElementById("frontBrVal").textContent = `${state.frontBr}%`;
+    document.getElementById("frontToneVal").textContent = `WW ${state.frontWW} / CW ${state.frontCW}`;
+
+    if (typeof s.smoothness === "number") {
+      document.getElementById("smoothnessSlider").value = s.smoothness;
+      document.getElementById("smoothnessVal").textContent = `${s.smoothness}%`;
+    }
+    if (Array.isArray(s.rgb) && !draggingWheel) {
+      state.rgb = s.rgb;
+      const [h, sat] = rgbToHsv(s.rgb[0], s.rgb[1], s.rgb[2]);
+      state.hue = h; state.sat = sat;
+      drawWheel();
+    }
+    if (typeof s.rgbBr === "number") {
+      state.rgbBr = s.rgbBr;
+      document.getElementById("rgbBr").value = s.rgbBr;
+      document.getElementById("rgbBrVal").textContent = `${s.rgbBr}%`;
+      document.getElementById("effBr").value = s.rgbBr;
+      document.getElementById("effBrVal").textContent = `${s.rgbBr}%`;
+    }
+    if (s.backMode === "effect" && s.effectId >= 1 && s.effectId <= 32) {
+      state.backMode = "effect";
+      state.effectId = s.effectId;
+      document.querySelectorAll(".eff-pill").forEach(b => b.classList.toggle("active", parseInt(b.dataset.id, 10) === s.effectId));
+    } else if (s.backMode === "color") {
+      state.backMode = "color";
+    }
+    if (typeof s.effectSpeed === "number") {
+      state.effectSpeed = s.effectSpeed;
+      document.getElementById("effSpeed").value = s.effectSpeed;
+      document.getElementById("effSpeedVal").textContent = `${s.effectSpeed}%`;
+    }
+    state.ambiRunning = !!s.ambiRunning;
+    const ab = document.getElementById("ambiBtn");
+    ab.classList.toggle("filled", state.ambiRunning);
+    ab.textContent = state.ambiRunning ? "Ambilight ВКЛ" : "Ambilight";
+
+    state.musicRunning = !!s.musicRunning;
+    const mb = document.getElementById("musicBtn");
+    mb.classList.toggle("running", state.musicRunning);
+    mb.textContent = state.musicRunning ? "Остановить светомузыку" : "Запустить светомузыку";
+    if (!state.musicRunning) eqBars.forEach(b => b.style.height = "8px");
+
+    window.appCallbacks.onCountdown(!!s.countdownRunning, s.countdownText || "--:--");
+    renderPowerButtons();
+  },
+  applySavedSettings(data, devices, monitors, autostart, remote) {
+    if (remote && Array.isArray(remote.urls)) {
+      const rSel = document.getElementById("remoteUrlSelect");
+      rSel.innerHTML = "";
+      remote.urls.forEach(u => {
+        const opt = document.createElement("option");
+        opt.value = u; opt.textContent = u;
+        rSel.appendChild(opt);
+      });
+      if (remote.qrSvg) document.getElementById("qrBox").innerHTML = remote.qrSvg;
+    }
     window.appCallbacks.onDevices(devices, data.device_address);
     const monSel = document.getElementById("ambiMonitor");
     monSel.innerHTML = "";
@@ -1537,6 +1726,8 @@ async function pollLoop() {
           window.appCallbacks.onDevices(p.list, p.selected);
         } else if (kind === "state") {
           window.appCallbacks.onState(p.powerAll, p.rgb, p.mode);
+        } else if (kind === "stateSync") {
+          window.appCallbacks.applyLiveState(p);
         } else if (kind === "pickerDone") {
           window.appCallbacks.onPickerDone(p);
         } else if (kind === "liveColor") {
@@ -1553,15 +1744,53 @@ async function pollLoop() {
   setTimeout(pollLoop, 45);
 }
 
+async function mobilePollLoop() {
+  try {
+    const res = await fetch(`/api/poll?ver=${remoteVer}`);
+    const data = await res.json();
+    if (data && data.ver && data.ver !== remoteVer) {
+      remoteVer = data.ver;
+      if (data.cid !== CLIENT_ID && data.state) {
+        window.appCallbacks.applyLiveState(data.state);
+      }
+      if (data.devices) {
+        window.appCallbacks.onDevices(data.devices, document.getElementById("deviceSelect").value);
+      }
+    }
+  } catch (_e) {
+  }
+  setTimeout(mobilePollLoop, 180);
+}
+
 window.addEventListener("pywebviewready", async () => {
+  IS_DESKTOP = true;
   try {
     const init = await window.pywebview.api.on_ui_ready();
     if (init) {
-      window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || [], init.autostart);
+      window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || [], init.autostart, init.remote);
+      if (init.liveState) window.appCallbacks.applyLiveState(init.liveState);
     }
   } catch (_e) {
   }
   pollLoop();
+});
+
+window.addEventListener("DOMContentLoaded", async () => {
+  if (location.protocol.startsWith("http")) {
+    document.body.classList.add("mobile-mode");
+    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    try {
+      const res = await fetch("/api/init");
+      const init = await res.json();
+      if (init) {
+        remoteVer = init.ver || 0;
+        window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || [], false, null);
+        if (init.liveState) window.appCallbacks.applyLiveState(init.liveState);
+      }
+    } catch (_e) {
+    }
+    mobilePollLoop();
+  }
 });
 </script>
 </body>

@@ -5,3 +5,4 @@ pillow>=11.0.0
 pyaudiowpatch>=0.2.12
 pystray>=0.19.5
 pywebview>=6.0.0
+qrcode>=8.0
