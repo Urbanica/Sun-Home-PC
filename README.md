@@ -1,26 +1,33 @@
-# Sun Home PC
+# Sun Home (PC + Android)
 
-Десктопное приложение для Windows (Edge WebView2, дизайн **Material Design 3 Expressive**) для управления двойными Bluetooth (BLE) лампами **Sun Home / iStar / QH-Tek (`com.qh.mlight`)**.
+Контроллер для двойных Bluetooth (BLE) ламп **Sun Home / iStar / QH-Tek (`com.qh.mlight`)** в стиле **Material Design 3 Expressive** — десктопное приложение для Windows (`SunHomePC.exe`) и нативное приложение для Android (`SunHome.apk`).
 
 ## Возможности
 * **Две независимые зоны (`Star5`):**
   * **Передняя подсветка (Стол):** режимы *Смешанный / Тёплый (WW) / Холодный (CW)*, яркость `3–100%`, быстрые пресеты.
-  * **Задняя RGB-подсветка:** цветовой круг HSV, пипетка с экрана, 8 пресетов, яркость `3–100%`.
+  * **Задняя RGB-подсветка:** цветовой круг HSV, пипетка с экрана (ПК), 8 пресетов, яркость `3–100%`.
 * **Плавность переходов (`0–100%`):** настраиваемая интерполяция цвета, температуры и яркости (~28 FPS) во всех режимах.
-* **Ambilight:** захват цвета с выбранного монитора (поддержка нескольких мониторов через `mss`).
+* **Android-приложение (`android/` -> `SunHome.apk`):**
+  * **Режим «Авто»:** автоматически подключается к `Sun Home PC` по Wi-Fi (UDP-поиск на порту `47866`), а если ПК выключен — переходит на прямое управление лампой по Bluetooth BLE.
+  * **Режим «Wi-Fi ПК»:** одновременное двустороннее управление с компьютера и телефона (включая Ambilight и системную светомузыку ПК).
+  * **Режим «Bluetooth»:** автономное управление с телефона без ПК + светомузыка от микрофона и локальные таймеры.
+* **Ambilight (ПК):** захват цвета с выбранного монитора (поддержка нескольких мониторов через `mss`).
 * **Эффекты:** 32 встроенных динамических режима с регулировкой скорости и яркости.
-* **Светомузыка:** захват системного звука ПК (WASAPI Loopback) или микрофона, режимы *Диско / Пульсация / Спектр*.
-* **Таймеры и удобство:** обратный отсчёт, ежедневное расписание, системный трей, автосохранение настроек в `settings.json`, защита от повторного запуска.
+* **Светомузыка:** системный звук ПК (WASAPI Loopback) или микрофон, режимы *Диско / Пульсация / Спектр*.
+* **Таймеры и удобство:** обратный отсчёт, ежедневное расписание, автозапуск Windows в трей, раздача `SunHome.apk` по QR-коду в локальной сети.
 
-## Запуск из исходников
+## Запуск ПК из исходников
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip install -r requirements.txt
 .\.venv\Scripts\pythonw app.py
 ```
 
-## Сборка `.exe`
+## Сборка `.exe` и `.apk`
 ```powershell
-.\.venv\Scripts\pip install pyinstaller
-.\.venv\Scripts\pyinstaller --noconfirm --onefile --windowed --name SunHomePC --icon assets\app_icon.ico --add-data "ui;ui" --add-data "assets;assets" --exclude-module PySide6 --exclude-module PySide6_Essentials --exclude-module PySide6_Addons --exclude-module PySide6_WebEngine --exclude-module PySide6_Pdf --exclude-module shiboken6 --exclude-module tkinter app.py
+.\.venv\Scripts\pyinstaller SunHomePC.spec --noconfirm
+```
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug --no-daemon
 ```

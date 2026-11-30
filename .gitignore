@@ -6,3 +6,7 @@ dist/
 *.log
 settings.json
 *.lnk
+android/.gradle/
+android/local.properties
+android/.idea/
+*.iml

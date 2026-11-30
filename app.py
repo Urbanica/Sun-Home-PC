@@ -40,6 +40,7 @@ ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
 ICON_PNG = RESOURCE_DIR / "assets" / "app_icon.png"
 SINGLE_INSTANCE_PORT = 47391
 REMOTE_PORT = 47865
+DISCOVERY_PORT = 47866
 AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_VALUE_NAME = "SunHomePC"
 
@@ -145,6 +146,7 @@ class SunHomeApi:
         self._tray: Optional[pystray.Icon] = None
         self._ipc_sock: Optional[socket.socket] = None
         self._http_server: Optional[ThreadingHTTPServer] = None
+        self._disc_sock: Optional[socket.socket] = None
         self._quitting = False
         self._applied_on_connect = False
 
@@ -772,6 +774,11 @@ class SunHomeApi:
                 self._http_server.server_close()
             except Exception:
                 pass
+        if self._disc_sock is not None:
+            try:
+                self._disc_sock.close()
+            except Exception:
+                pass
         if self._ipc_sock is not None:
             try:
                 self._ipc_sock.close()
@@ -823,6 +830,15 @@ def _start_remote_server(api: SunHomeApi) -> Optional[ThreadingHTTPServer]:
                 self._send(200, sw_bytes, "application/javascript; charset=utf-8")
             elif path == "/assets/app_icon.png" and ICON_PNG.exists():
                 self._send(200, ICON_PNG.read_bytes(), "image/png")
+            elif path == "/SunHome.apk" and (APP_DIR / "SunHome.apk").exists():
+                apk_bytes = (APP_DIR / "SunHome.apk").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.android.package-archive")
+                self.send_header("Content-Disposition", 'attachment; filename="SunHome.apk"')
+                self.send_header("Content-Length", str(len(apk_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(apk_bytes)
             elif path == "/api/init":
                 data = json.dumps(api.get_init_payload(connect_if_needed=False), ensure_ascii=False).encode("utf-8")
                 self._send(200, data, "application/json; charset=utf-8")
@@ -864,6 +880,42 @@ def _start_remote_server(api: SunHomeApi) -> Optional[ThreadingHTTPServer]:
         return None
 
 
+def _start_discovery_responder(api: SunHomeApi) -> Optional[socket.socket]:
+    """Reply to Android LAN UDP discovery broadcasts on DISCOVERY_PORT."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("0.0.0.0", DISCOVERY_PORT))
+        sock.settimeout(0.8)
+    except Exception:
+        return None
+
+    host = socket.gethostname()
+
+    def loop() -> None:
+        while not api._quitting:
+            try:
+                data, addr = sock.recvfrom(256)
+                if data.strip() == b"SUNHOME_DISCOVER":
+                    payload = json.dumps(
+                        {
+                            "app": "SunHomePC",
+                            "host": host,
+                            "port": REMOTE_PORT,
+                            "ips": _get_lan_ips(),
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8")
+                    sock.sendto(payload, addr)
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+
+    threading.Thread(target=loop, daemon=True).start()
+    return sock
+
+
 def _acquire_single_instance() -> Optional[socket.socket]:
     """Bind local IPC port; if already running, ask existing instance to show and return None."""
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -895,6 +947,7 @@ def main() -> None:
     api = SunHomeApi()
     api._ipc_sock = ipc_sock
     api._http_server = _start_remote_server(api)
+    api._disc_sock = _start_discovery_responder(api)
 
     start_hidden = "--minimized" in sys.argv
     window = webview.create_window(

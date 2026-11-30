@@ -48,9 +48,36 @@
     overflow: hidden;
     transition: background 0.45s var(--ease);
   }
-  body.mobile-mode .pc-only { display: none !important; }
+  body.mobile-mode .pc-only,
+  body.mobile-mode .mobile-hide-chk,
+  body.android-mode .pc-only,
+  body.android-mode .win-only { display: none !important; }
+  body:not(.android-mode) .android-only { display: none !important; }
   body.mobile-mode .m3-navbar {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .toast-banner {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 78px;
+    background: var(--md-surface-3);
+    color: var(--md-text);
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-size: 12.5px;
+    font-weight: 500;
+    z-index: 60;
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.22s var(--spring);
+  }
+  .toast-banner.show {
+    opacity: 1;
+    transform: translateY(0);
   }
 
   /* QR Modal for Phone Remote */
@@ -228,7 +255,7 @@
     flex-shrink: 0;
   }
   .device-sheet.open {
-    max-height: 215px;
+    max-height: 310px;
     opacity: 1;
     padding: 12px 14px;
     margin-bottom: 10px;
@@ -269,7 +296,7 @@
     color: var(--md-on-primary-cont);
   }
 
-  select, input[type="number"], input[type="time"] {
+  select, input[type="number"], input[type="time"], input[type="text"] {
     background: var(--md-surface-3);
     color: var(--md-text);
     border: none;
@@ -744,12 +771,28 @@
 
   <!-- Collapsible M3 Device Sheet -->
   <div class="device-sheet" id="deviceSheet">
+    <div class="android-only" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;">
+      <div class="m3-seg" id="connModeSeg">
+        <button class="active" data-mode="auto" onclick="setAndroidConnMode('auto')">Авто</button>
+        <button data-mode="wifi" onclick="setAndroidConnMode('wifi')">Wi-Fi ПК</button>
+        <button data-mode="ble" onclick="setAndroidConnMode('ble')">Bluetooth</button>
+      </div>
+      <div class="row" id="pcHostRow">
+        <input type="text" class="grow" id="pcHostInput" placeholder="IP ПК (например 192.168.1.153)" />
+        <button class="m3-btn tonal" onclick="applyPcHost()">ОК</button>
+        <button class="m3-btn" onclick="discoverPc()">Найти ПК</button>
+      </div>
+      <div id="androidTransportHint" style="font-size:11.5px;color:var(--md-muted);line-height:1.3;">
+        Авто: через Sun Home PC по Wi-Fi или напрямую по Bluetooth.
+      </div>
+    </div>
+
     <div class="row" style="margin-bottom:10px;">
       <select class="grow" id="deviceSelect"></select>
       <button class="m3-btn" id="scanBtn" onclick="scanDevices()">Поиск</button>
       <button class="m3-btn filled" id="connectBtn" onclick="toggleConnect()">Подключить</button>
     </div>
-    <div class="row pc-only" style="justify-content:space-between;margin-bottom:8px;">
+    <div class="row mobile-hide-chk" style="justify-content:space-between;margin-bottom:8px;">
       <label class="row" style="cursor:pointer;color:var(--md-muted);font-size:12px;">
         <span class="m3-switch">
           <input type="checkbox" id="restoreChk" checked onchange="onSettingInput()" />
@@ -757,7 +800,7 @@
         </span>
         Применять свет при подключении
       </label>
-      <button class="m3-btn" style="padding:6px 12px;font-size:11.5px;color:#f2b8b5;" onclick="window.pywebview?.api.quit_app()">Выйти</button>
+      <button class="m3-btn win-only" style="padding:6px 12px;font-size:11.5px;color:#f2b8b5;" onclick="window.pywebview?.api.quit_app()">Выйти</button>
     </div>
     <div class="row pc-only">
       <label class="row" style="cursor:pointer;color:var(--md-muted);font-size:12px;">
@@ -1005,12 +1048,19 @@
   </nav>
 </div>
 
+<!-- Toast Banner -->
+<div class="toast-banner" id="toastBanner"></div>
+
 <!-- Phone Remote QR Modal -->
 <div class="modal-backdrop" id="phoneModal" onclick="if(event.target===this) closePhoneModal()">
   <div class="modal-card">
-    <div style="font-size:16px;font-weight:700;">Пульт для телефона</div>
-    <div style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
-      Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».
+    <div style="font-size:16px;font-weight:700;">Sun Home для Android</div>
+    <div class="m3-seg" id="qrKindSeg" style="width:100%;grid-template-columns:repeat(2,1fr);">
+      <button class="active" data-kind="apk" onclick="setQrKind('apk')">Скачать APK</button>
+      <button data-kind="web" onclick="setQrKind('web')">Веб-пульт</button>
+    </div>
+    <div id="phoneModalHint" style="font-size:12px;color:var(--md-muted);text-align:center;line-height:1.4;">
+      Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk.
     </div>
     <div class="qr-box" id="qrBox"></div>
     <div class="row" style="width:100%;">
@@ -1024,6 +1074,8 @@
 <script>
 const CLIENT_ID = Math.random().toString(36).slice(2, 10);
 let IS_DESKTOP = false;
+const IS_ANDROID = !!(window.AndroidBridge);
+let androidTransport = "ble";
 let remoteVer = 0;
 let lastStreamPost = 0;
 let remoteStreamTimer = null;
@@ -1032,13 +1084,19 @@ function callApi(method, ...args) {
   if (IS_DESKTOP && window.pywebview?.api) {
     return window.pywebview.api[method](...args);
   }
-  const send = () => fetch("/api/cmd", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ method, args, cid: CLIENT_ID }),
-  }).then(r => r.json()).catch(() => null);
+  const send = () => {
+    if (IS_ANDROID && window.AndroidBridge) {
+      window.AndroidBridge.dispatch(method, JSON.stringify(args));
+      return Promise.resolve(null);
+    }
+    return fetch("/api/cmd", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ method, args, cid: CLIENT_ID }),
+    }).then(r => r.json()).catch(() => null);
+  };
 
-  // Coalesce high-frequency slider drags over Wi-Fi (~18 Hz)
+  // Coalesce high-frequency slider drags (~18 Hz)
   const isStream = (method === "set_rgb" && args[4]) ||
     (method === "set_front_white" && args[3]) ||
     (method === "set_effect" && args[3]);
@@ -1052,6 +1110,30 @@ function callApi(method, ...args) {
     lastStreamPost = now;
   }
   return send();
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  if (!msg) return;
+  const el = document.getElementById("toastBanner");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3000);
+}
+
+function setAndroidConnMode(mode) {
+  document.querySelectorAll("#connModeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  callApi("set_conn_mode", mode);
+}
+
+function applyPcHost() {
+  const val = document.getElementById("pcHostInput").value.trim();
+  callApi("set_pc_host", val);
+}
+
+function discoverPc() {
+  callApi("discover_pc");
 }
 const RGB_PRESETS = [
   ["Красный", [255, 45, 45]],
@@ -1483,21 +1565,37 @@ function pushSettings() {
   });
 }
 
+let qrKind = "apk";
+function currentQrUrl() {
+  const base = document.getElementById("remoteUrlSelect").value || "";
+  if (!base) return "";
+  return qrKind === "apk" ? `${base}/SunHome.apk` : base;
+}
+function setQrKind(kind) {
+  qrKind = kind;
+  document.querySelectorAll("#qrKindSeg button").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
+  document.getElementById("phoneModalHint").textContent = kind === "apk"
+    ? "Отсканируйте QR на телефоне (в одной Wi-Fi сети с ПК), чтобы скачать и установить SunHome.apk."
+    : "Откройте ссылку в Chrome на телефоне (в одной Wi-Fi сети с ПК) и нажмите «Добавить на гл. экран».";
+  onRemoteUrlChange();
+}
 function openPhoneModal() {
   document.getElementById("phoneModal").classList.add("open");
+  onRemoteUrlChange();
 }
 function closePhoneModal() {
   document.getElementById("phoneModal").classList.remove("open");
 }
 async function onRemoteUrlChange() {
-  const url = document.getElementById("remoteUrlSelect").value;
-  if (IS_DESKTOP && window.pywebview?.api) {
+  const url = currentQrUrl();
+  if (url && IS_DESKTOP && window.pywebview?.api) {
     const svg = await window.pywebview.api.get_qr_svg(url);
     document.getElementById("qrBox").innerHTML = svg;
   }
 }
 function copyRemoteUrl() {
-  const url = document.getElementById("remoteUrlSelect").value;
+  const url = currentQrUrl();
+  if (!url) return;
   navigator.clipboard?.writeText(url);
   const btn = document.getElementById("copyUrlBtn");
   btn.textContent = "Скопировано";
@@ -1510,7 +1608,8 @@ window.appCallbacks = {
     state.connected = connected;
     const dot = document.getElementById("statusDot");
     dot.className = "conn-dot" + (connected ? " ok" : (connecting ? " wait" : ""));
-    const shortMsg = connected ? "Подключено" : (connecting ? "Поиск..." : msg);
+    const prefix = IS_ANDROID ? (androidTransport === "wifi" ? "Wi-Fi · " : "BLE · ") : "";
+    const shortMsg = connected ? (prefix + "Подключено") : (connecting ? (prefix + "Поиск...") : msg);
     document.getElementById("statusText").textContent = shortMsg;
     document.getElementById("statusText").title = msg;
     const btn = document.getElementById("connectBtn");
@@ -1567,6 +1666,7 @@ window.appCallbacks = {
       btn.classList.remove("running");
       btn.textContent = "Запустить светомузыку";
       eqBars.forEach(b => b.style.height = "8px");
+      if (IS_ANDROID && errMsg) showToast(errMsg);
     }
     if (kind === "ambi") {
       state.ambiRunning = false;
@@ -1574,8 +1674,9 @@ window.appCallbacks = {
       btn.classList.remove("filled");
       btn.textContent = "Ambilight";
       if (errMsg) {
-        document.getElementById("statusText").textContent = "Ошибка Ambilight";
+        document.getElementById("statusText").textContent = "Ambilight (только Wi-Fi ПК)";
         document.getElementById("statusText").title = errMsg;
+        if (IS_ANDROID) showToast(errMsg);
       }
     }
   },
@@ -1775,7 +1876,71 @@ window.addEventListener("pywebviewready", async () => {
   pollLoop();
 });
 
+function applyAndroidMeta(meta) {
+  if (!meta) return;
+  if (meta.activeTransport) androidTransport = meta.activeTransport;
+  if (meta.connMode) {
+    document.querySelectorAll("#connModeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === meta.connMode));
+  }
+  if (typeof meta.pcHost === "string") {
+    document.getElementById("pcHostInput").value = meta.pcHost;
+  }
+  const hint = document.getElementById("androidTransportHint");
+  if (hint) {
+    if (androidTransport === "wifi") {
+      hint.textContent = `Через ПК (${meta.pcHost || "Wi-Fi"}): работает синхронно с Sun Home PC, доступен Ambilight.`;
+    } else {
+      hint.textContent = "Прямой Bluetooth (BLE): управление лампой напрямую с телефона без ПК.";
+    }
+  }
+}
+
+window.onAndroidEvent = function(kind, p) {
+  if (kind === "connection") {
+    window.appCallbacks.onConnection(p.connected, p.connecting, p.msg);
+  } else if (kind === "devices") {
+    window.appCallbacks.onDevices(p.list, p.selected);
+  } else if (kind === "monitors") {
+    const monSel = document.getElementById("ambiMonitor");
+    monSel.innerHTML = "";
+    (p.list || []).forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = m.index; opt.textContent = m.label;
+      if (m.index === p.selected) opt.selected = true;
+      monSel.appendChild(opt);
+    });
+  } else if (kind === "state") {
+    window.appCallbacks.onState(p.powerAll, p.rgb, p.mode);
+  } else if (kind === "stateSync") {
+    window.appCallbacks.applyLiveState(p);
+  } else if (kind === "pickerDone") {
+    window.appCallbacks.onPickerDone(p);
+  } else if (kind === "liveColor") {
+    window.appCallbacks.onLiveColor(p.rgb, p.level);
+  } else if (kind === "liveStopped") {
+    window.appCallbacks.onLiveStopped(p.kind, p.err);
+  } else if (kind === "countdown") {
+    window.appCallbacks.onCountdown(p.running, p.text);
+  } else if (kind === "androidMeta") {
+    applyAndroidMeta(p);
+  }
+};
+
 window.addEventListener("DOMContentLoaded", async () => {
+  if (IS_ANDROID && window.AndroidBridge) {
+    document.body.classList.add("android-mode");
+    try {
+      const init = JSON.parse(window.AndroidBridge.getInitJson());
+      if (init) {
+        if (init.android) applyAndroidMeta(init.android);
+        window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || [], false, null);
+        if (init.liveState) window.appCallbacks.applyLiveState(init.liveState);
+      }
+      window.AndroidBridge.onUiReady();
+    } catch (_e) {
+    }
+    return;
+  }
   if (location.protocol.startsWith("http")) {
     document.body.classList.add("mobile-mode");
     navigator.serviceWorker?.register("/sw.js").catch(() => {});
