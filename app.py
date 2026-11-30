@@ -1,0 +1,613 @@
+"""Sun Home PC — Lightweight WebView2 desktop controller for dual-zone Sun Home lamps."""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from collections import deque
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Optional
+
+import mss
+import numpy as np
+import pystray
+import webview
+from PIL import Image, ImageDraw, ImageGrab
+
+from audio_sync import AudioSyncEngine
+from ble_lamp import BleLampController, DiscoveredDevice, LampState
+
+DEFAULT_ADDRESS = "2B:80:03:E5:4B:9C"
+DEFAULT_NAME = "iStar&4B9C"
+IS_FROZEN = getattr(sys, "frozen", False)
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+APP_DIR = Path(sys.executable).resolve().parent if IS_FROZEN else Path(__file__).resolve().parent
+UI_PATH = RESOURCE_DIR / "ui" / "index.html"
+SETTINGS_PATH = APP_DIR / "settings.json"
+ICON_ICO = RESOURCE_DIR / "assets" / "app_icon.ico"
+ICON_PNG = RESOURCE_DIR / "assets" / "app_icon.png"
+SINGLE_INSTANCE_PORT = 47391
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+def _enable_dpi_awareness() -> None:
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def make_tray_image() -> Image.Image:
+    if ICON_PNG.exists():
+        try:
+            return Image.open(ICON_PNG).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+        except Exception:
+            pass
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((8, 8, 56, 56), fill=(208, 188, 255, 255))
+    return img
+
+
+class SunHomeApi:
+    """Deadlock-free bridge exposed to the WebView2 UI."""
+
+    def __init__(self) -> None:
+        self._window: Optional[webview.Window] = None
+        self._tray: Optional[pystray.Icon] = None
+        self._ipc_sock: Optional[socket.socket] = None
+        self._quitting = False
+        self._applied_on_connect = False
+
+        # Thread-safe event queue drained by JS (avoids blocking evaluate_js calls)
+        self._ev_lock = threading.Lock()
+        self._events: deque[tuple[str, Any]] = deque(maxlen=64)
+
+        self._settings: dict[str, Any] = self._load_settings_file()
+        self._devices: list[dict[str, str]] = [
+            {
+                "address": self._settings.get("device_address", DEFAULT_ADDRESS),
+                "label": self._settings.get("device_label", f"{DEFAULT_NAME} ({DEFAULT_ADDRESS})"),
+            }
+        ]
+        if self._devices[0]["address"] != DEFAULT_ADDRESS:
+            self._devices.append(
+                {"address": DEFAULT_ADDRESS, "label": f"{DEFAULT_NAME} ({DEFAULT_ADDRESS})"}
+            )
+
+        self._ambi_running = False
+        self._ambi_br = int(self._settings.get("rgb_brightness", 100))
+        self._ambi_monitor = self._settings.get("ambi_monitor", None)
+        self._ambi_thread: Optional[threading.Thread] = None
+
+        self._countdown_target: Optional[datetime] = None
+        self._countdown_action = "off"
+        self._last_schedule_minute: Optional[str] = None
+
+        self._ble = BleLampController(
+            on_connection_changed=self._on_connection_changed,
+            on_state_received=self._on_state_received,
+            on_scan_finished=self._on_scan_finished,
+        )
+        self._audio = AudioSyncEngine(
+            on_color=self._on_audio_color,
+            on_error=self._on_audio_error,
+        )
+
+        self._clock_thread = threading.Thread(target=self._clock_loop, daemon=True)
+        self._clock_thread.start()
+
+    # --- Event queue helpers ---
+
+    def _push_event(self, kind: str, payload: Any, coalesce_live: bool = False) -> None:
+        if self._quitting:
+            return
+        with self._ev_lock:
+            if coalesce_live:
+                # Replace any pending liveColor event so UI never backs up
+                self._events = deque(
+                    (ev for ev in self._events if ev[0] != kind),
+                    maxlen=64,
+                )
+            self._events.append((kind, payload))
+
+    def poll_events(self) -> list[list[Any]]:
+        """Called periodically by JS to drain pending events without blocking."""
+        with self._ev_lock:
+            if not self._events:
+                return []
+            batch = [[k, v] for k, v in self._events]
+            self._events.clear()
+            return batch
+
+    # --- Settings helpers ---
+
+    def _load_settings_file(self) -> dict[str, Any]:
+        if not SETTINGS_PATH.exists():
+            return {}
+        try:
+            data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _write_settings_file(self) -> None:
+        try:
+            SETTINGS_PATH.write_text(
+                json.dumps(self._settings, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _list_monitors(self) -> tuple[list[dict[str, Any]], int]:
+        items: list[dict[str, Any]] = []
+        primary_idx = 1
+        try:
+            with mss.MSS() as sct:
+                for idx, m in enumerate(sct.monitors):
+                    if idx == 0:
+                        items.append({
+                            "index": 0,
+                            "label": f"Все мониторы ({m['width']}×{m['height']})",
+                        })
+                    else:
+                        side = "центр"
+                        if m["left"] < 0:
+                            side = "слева"
+                        elif m["left"] > 0:
+                            side = "справа"
+                        prim = " [Основной]" if m.get("is_primary") else ""
+                        if m.get("is_primary"):
+                            primary_idx = idx
+                        items.append({
+                            "index": idx,
+                            "label": f"Монитор {idx}: {m['width']}×{m['height']} ({side}){prim}",
+                        })
+        except Exception:
+            items = [{"index": 0, "label": "Основной экран"}]
+            primary_idx = 0
+        return items, primary_idx
+
+    # --- JS -> Python API ---
+
+    def on_ui_ready(self) -> dict[str, Any]:
+        self._ble.set_smoothness(int(self._settings.get("smoothness", 35)))
+        monitors, primary_idx = self._list_monitors()
+        if self._ambi_monitor is None or not any(m["index"] == self._ambi_monitor for m in monitors):
+            self._ambi_monitor = primary_idx
+        self._settings.setdefault("ambi_monitor", self._ambi_monitor)
+
+        addr = self._settings.get("device_address", DEFAULT_ADDRESS)
+        self._push_event("connection", {"connected": False, "connecting": True, "msg": f"Подключение к {addr}..."})
+        self._ble.connect(addr)
+
+        return {
+            "settings": self._settings,
+            "devices": self._devices,
+            "monitors": monitors,
+        }
+
+    def scan_devices(self) -> None:
+        self._ble.scan_devices(timeout=4.0)
+
+    def toggle_connect(self, address: str) -> None:
+        if self._ble.is_connected:
+            self._ble.disconnect()
+        elif address:
+            self._push_event("connection", {"connected": False, "connecting": True, "msg": f"Подключение к {address}..."})
+            self._ble.connect(address)
+
+    def set_smoothness(self, pct: int) -> None:
+        self._ble.set_smoothness(int(pct))
+
+    def minimize_win(self) -> None:
+        if self._window is not None:
+            threading.Thread(target=self._window.minimize, daemon=True).start()
+
+    def hide_win(self) -> None:
+        self._write_settings_file()
+        if self._window is not None:
+            threading.Thread(target=self._window.hide, daemon=True).start()
+
+    def quit_app(self) -> None:
+        def _do_quit() -> None:
+            self.shutdown()
+            if self._window is not None:
+                try:
+                    self._window.destroy()
+                except Exception:
+                    pass
+            os._exit(0)
+
+        threading.Thread(target=_do_quit, daemon=True).start()
+
+    def set_power(self, zone: str, on: bool) -> None:
+        if zone == "all":
+            self._ble.set_power(bool(on))
+        elif zone == "front":
+            self._ble.set_front_power(bool(on))
+        elif zone == "back":
+            self._ble.set_back_power(bool(on))
+
+    def set_front_white(self, ww: int, cw: int, br: int, stream: bool = False) -> None:
+        self._ble.set_front_white(int(ww), int(cw), brightness_pct=int(br), stream=bool(stream))
+
+    def set_rgb(self, r: int, g: int, b: int, br: int, stream: bool = False) -> None:
+        self._stop_live_modes()
+        self._ble.set_color(int(r), int(g), int(b), brightness_pct=int(br), stream=bool(stream))
+
+    def set_effect(self, eff_id: int, speed: int, br: int, stream: bool = False) -> None:
+        self._stop_live_modes()
+        self._ble.set_effect(int(eff_id), int(speed), int(br), stream=bool(stream))
+
+    def start_picker(self) -> None:
+        self._stop_live_modes()
+
+        def worker() -> None:
+            time.sleep(2.0)
+            pt = _POINT()
+            ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+            try:
+                with mss.MSS() as sct:
+                    shot = sct.grab({"left": pt.x, "top": pt.y, "width": 1, "height": 1})
+                    b, g, r = shot.raw[0], shot.raw[1], shot.raw[2]
+                    self._push_event("pickerDone", [int(r), int(g), int(b)])
+                    return
+            except Exception:
+                pass
+            try:
+                img = ImageGrab.grab(bbox=(pt.x, pt.y, pt.x + 1, pt.y + 1), all_screens=True)
+                r, g, b = img.getpixel((0, 0))[:3]
+                self._push_event("pickerDone", [int(r), int(g), int(b)])
+            except Exception:
+                self._push_event("pickerDone", None)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def toggle_ambilight(self, enabled: bool, br: int, monitor_idx: int = 1) -> None:
+        self._ambi_br = int(br)
+        self._ambi_monitor = int(monitor_idx)
+        if enabled:
+            self._stop_live_modes(keep_ambi=True)
+            if self._ambi_running:
+                return
+            self._ambi_running = True
+            self._ambi_thread = threading.Thread(target=self._ambi_loop, daemon=True)
+            self._ambi_thread.start()
+        else:
+            self._ambi_running = False
+
+    def set_ambi_monitor(self, monitor_idx: int) -> None:
+        self._ambi_monitor = int(monitor_idx)
+
+    def update_audio(self, source: str, mode: str, sens: float, base_rgb: list[int]) -> None:
+        self._audio.source = str(source)
+        self._audio.mode = str(mode)
+        self._audio.sensitivity = float(sens)
+        if isinstance(base_rgb, list) and len(base_rgb) == 3:
+            self._audio.base_rgb = (int(base_rgb[0]), int(base_rgb[1]), int(base_rgb[2]))
+
+    def toggle_music(self, enabled: bool) -> None:
+        if enabled:
+            self._stop_live_modes(keep_music=True)
+            self._audio.start()
+        else:
+            threading.Thread(target=self._audio.stop, daemon=True).start()
+
+    def toggle_countdown(self, action: str, minutes: int) -> None:
+        if self._countdown_target is not None:
+            self._countdown_target = None
+            self._push_event("countdown", {"running": False, "text": "--:--"})
+        else:
+            self._countdown_action = str(action)
+            m = max(1, int(minutes))
+            self._countdown_target = datetime.now() + timedelta(minutes=m)
+            self._push_event("countdown", {"running": True, "text": f"{m:02d}:00"})
+
+    def save_ui_settings(self, settings: dict[str, Any]) -> None:
+        if isinstance(settings, dict):
+            self._settings.update(settings)
+            self._ambi_br = int(self._settings.get("rgb_brightness", 100))
+            self._write_settings_file()
+
+    # --- Background workers & BLE callbacks ---
+
+    def _stop_live_modes(self, keep_music: bool = False, keep_ambi: bool = False) -> None:
+        if not keep_music and self._audio.is_running:
+            threading.Thread(target=self._audio.stop, daemon=True).start()
+            self._push_event("liveStopped", {"kind": "music", "err": None})
+        if not keep_ambi and self._ambi_running:
+            self._ambi_running = False
+            self._push_event("liveStopped", {"kind": "ambi", "err": None})
+
+    def _on_scan_finished(self, devices: list[DiscoveredDevice]) -> None:
+        items = [
+            {"address": d.address, "label": f"{d.name} ({d.address}) [{d.rssi} dBm]"}
+            for d in devices
+        ]
+        if items:
+            self._devices = items
+        selected = self._settings.get("device_address", DEFAULT_ADDRESS)
+        for d in items:
+            if "istar" in d["label"].lower():
+                selected = d["address"]
+                break
+        self._push_event("devices", {"list": self._devices, "selected": selected})
+
+    def _on_connection_changed(self, connected: bool, msg: str) -> None:
+        if not connected:
+            self._applied_on_connect = False
+        self._push_event("connection", {"connected": connected, "connecting": False, "msg": msg})
+
+    def _on_state_received(self, state: LampState) -> None:
+        if not self._applied_on_connect:
+            self._applied_on_connect = True
+            if self._settings.get("restore_on_connect", True) and SETTINGS_PATH.exists():
+                self._push_event("state", {"powerAll": state.power, "rgb": None, "mode": 0})
+                if state.power:
+                    self._apply_saved_to_lamp()
+                return
+
+        rgb = [state.r, state.g, state.b] if (state.r or state.g or state.b) else None
+        self._push_event("state", {"powerAll": state.power, "rgb": rgb, "mode": int(state.mode)})
+
+    def _apply_saved_to_lamp(self) -> None:
+        def worker() -> None:
+            if not self._ble.is_connected:
+                return
+            front_on = bool(self._settings.get("front_on", True))
+            self._ble.set_front_power(front_on)
+            if front_on:
+                time.sleep(0.07)
+                self._ble.set_front_white(
+                    int(self._settings.get("front_ww", 128)),
+                    int(self._settings.get("front_cw", 127)),
+                    brightness_pct=int(self._settings.get("front_brightness", 100)),
+                    stream=False,
+                )
+            time.sleep(0.07)
+            back_on = bool(self._settings.get("back_on", True))
+            self._ble.set_back_power(back_on)
+            if back_on:
+                time.sleep(0.07)
+                if self._settings.get("active_back_mode") == "effect":
+                    self._ble.set_effect(
+                        int(self._settings.get("effect_id", 1)),
+                        int(self._settings.get("effect_speed", 65)),
+                        int(self._settings.get("rgb_brightness", 100)),
+                        stream=False,
+                    )
+                else:
+                    rgb = self._settings.get("rgb", [0, 180, 255])
+                    self._ble.set_color(
+                        int(rgb[0]),
+                        int(rgb[1]),
+                        int(rgb[2]),
+                        brightness_pct=int(self._settings.get("rgb_brightness", 100)),
+                        stream=False,
+                    )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_audio_color(self, r: int, g: int, b: int, br_pct: int, level: float) -> None:
+        if not self._audio.is_running:
+            return
+        self._ble.set_color(r, g, b, brightness_pct=br_pct, stream=True)
+        self._push_event("liveColor", {"rgb": [r, g, b], "level": round(level, 3)}, coalesce_live=True)
+
+    def _on_audio_error(self, message: str) -> None:
+        self._push_event("liveStopped", {"kind": "music", "err": message})
+
+    def _ambi_loop(self) -> None:
+        last_err: Optional[str] = None
+        sct = None
+        try:
+            sct = mss.MSS()
+        except Exception as exc:
+            sct = None
+            last_err = str(exc)
+
+        try:
+            while self._ambi_running and not self._quitting:
+                rgb: Optional[tuple[int, int, int]] = None
+                idx = int(self._ambi_monitor or 0)
+                rect: Optional[tuple[int, int, int, int]] = None
+
+                if sct is not None:
+                    try:
+                        mons = sct.monitors
+                        mon = mons[idx] if 0 <= idx < len(mons) else mons[0]
+                        rect = (mon["left"], mon["top"], mon["left"] + mon["width"], mon["top"] + mon["height"])
+                        shot = sct.grab(mon)
+                        arr = np.frombuffer(shot.bgra, dtype=np.uint8).reshape((shot.height, shot.width, 4))
+                        step_y = max(1, shot.height // 36)
+                        step_x = max(1, shot.width // 64)
+                        sub = arr[::step_y, ::step_x, :3]
+                        rgb = (int(sub[..., 2].mean()), int(sub[..., 1].mean()), int(sub[..., 0].mean()))
+                    except Exception as exc:
+                        last_err = str(exc)
+
+                if rgb is None:
+                    try:
+                        img = ImageGrab.grab(bbox=rect, all_screens=True).resize((32, 18), Image.Resampling.BILINEAR)
+                        arr = np.asarray(img, dtype=np.uint8)
+                        rgb = (int(arr[..., 0].mean()), int(arr[..., 1].mean()), int(arr[..., 2].mean()))
+                    except Exception as exc:
+                        last_err = str(exc)
+
+                if rgb is not None:
+                    r, g, b = rgb
+                    mx = max(r, g, b)
+                    mn = min(r, g, b)
+                    if mx > 10 and mx > mn:
+                        avg = (r + g + b) / 3.0
+                        r = max(0, min(255, int(avg + (r - avg) * 1.45)))
+                        g = max(0, min(255, int(avg + (g - avg) * 1.45)))
+                        b = max(0, min(255, int(avg + (b - avg) * 1.45)))
+                    if self._ble.is_connected:
+                        self._ble.set_color(r, g, b, brightness_pct=self._ambi_br, stream=True)
+                    self._push_event("liveColor", {"rgb": [r, g, b], "level": None}, coalesce_live=True)
+                elif last_err:
+                    self._ambi_running = False
+                    self._push_event("liveStopped", {"kind": "ambi", "err": last_err})
+                    break
+
+                time.sleep(0.11)
+        finally:
+            if sct is not None:
+                try:
+                    sct.close()
+                except Exception:
+                    pass
+
+    def _clock_loop(self) -> None:
+        while not self._quitting:
+            now = datetime.now()
+            if self._countdown_target is not None:
+                secs = int((self._countdown_target - now).total_seconds())
+                if secs <= 0:
+                    turn_on = self._countdown_action == "on"
+                    self._countdown_target = None
+                    self._ble.set_power(turn_on)
+                    self._push_event("countdown", {"running": False, "text": "00:00"})
+                    self._push_event("state", {"powerAll": turn_on, "rgb": None, "mode": 0})
+                else:
+                    m, s = divmod(secs, 60)
+                    self._push_event("countdown", {"running": True, "text": f"{m:02d}:{s:02d}"})
+
+            hhmm = now.strftime("%H:%M")
+            if hhmm != self._last_schedule_minute:
+                self._last_schedule_minute = hhmm
+                if self._settings.get("sch_on_enabled") and self._settings.get("sch_on_time") == hhmm:
+                    self._ble.set_power(True)
+                    self._push_event("state", {"powerAll": True, "rgb": None, "mode": 0})
+                if self._settings.get("sch_off_enabled") and self._settings.get("sch_off_time") == hhmm:
+                    self._ble.set_power(False)
+                    self._push_event("state", {"powerAll": False, "rgb": None, "mode": 0})
+
+            time.sleep(1.0)
+
+    def shutdown(self) -> None:
+        self._quitting = True
+        self._ambi_running = False
+        self._audio.stop()
+        self._write_settings_file()
+        self._ble.shutdown()
+        if self._ipc_sock is not None:
+            try:
+                self._ipc_sock.close()
+            except Exception:
+                pass
+        if self._tray is not None:
+            try:
+                self._tray.stop()
+            except Exception:
+                pass
+
+
+def _acquire_single_instance() -> Optional[socket.socket]:
+    """Bind local IPC port; if already running, ask existing instance to show and return None."""
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        srv.bind(("127.0.0.1", SINGLE_INSTANCE_PORT))
+        srv.listen(4)
+        return srv
+    except OSError:
+        srv.close()
+        try:
+            with socket.create_connection(("127.0.0.1", SINGLE_INSTANCE_PORT), timeout=1.0) as cli:
+                cli.sendall(b"SHOW")
+        except Exception:
+            pass
+        return None
+
+
+def main() -> None:
+    ipc_sock = _acquire_single_instance()
+    if ipc_sock is None:
+        return
+
+    _enable_dpi_awareness()
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SunHomePC.App.1")
+    except Exception:
+        pass
+
+    api = SunHomeApi()
+    api._ipc_sock = ipc_sock
+
+    window = webview.create_window(
+        "Sun Home PC",
+        url=UI_PATH.as_uri(),
+        js_api=api,
+        width=480,
+        height=760,
+        min_size=(430, 660),
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
+        background_color="#120f17",
+    )
+    api._window = window
+
+    def on_closing() -> bool:
+        if api._quitting:
+            return True
+        api._write_settings_file()
+        window.hide()
+        return False
+
+    window.events.closing += on_closing
+
+    def show_win(_icon=None, _item=None) -> None:
+        window.show()
+        window.restore()
+
+    def ipc_listener() -> None:
+        ipc_sock.settimeout(0.5)
+        while not api._quitting:
+            try:
+                conn, _ = ipc_sock.accept()
+                with conn:
+                    data = conn.recv(32)
+                    if data == b"SHOW":
+                        show_win()
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+
+    threading.Thread(target=ipc_listener, daemon=True).start()
+
+    tray_menu = pystray.Menu(
+        pystray.MenuItem("Открыть", show_win, default=True),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Включить лампу", lambda _i, _m: api.set_power("all", True)),
+        pystray.MenuItem("Выключить лампу", lambda _i, _m: api.set_power("all", False)),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Выход", lambda _i, _m: api.quit_app()),
+    )
+    tray = pystray.Icon("sun_home_pc", make_tray_image(), "Sun Home PC", tray_menu)
+    api._tray = tray
+    threading.Thread(target=tray.run, daemon=True).start()
+
+    icon_arg = str(ICON_ICO) if ICON_ICO.exists() else None
+    webview.start(gui="edgechromium", icon=icon_arg, debug=False)
+    api.shutdown()
+
+
+if __name__ == "__main__":
+    main()

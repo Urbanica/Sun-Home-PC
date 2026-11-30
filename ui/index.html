@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sun Home PC</title>
+<style>
+  :root {
+    --seed-h: 266;
+    --md-bg: hsl(var(--seed-h), 18%, 7%);
+    --md-surface-1: hsl(var(--seed-h), 18%, 11%);
+    --md-surface-2: hsl(var(--seed-h), 20%, 15%);
+    --md-surface-3: hsl(var(--seed-h), 22%, 20%);
+    --md-primary: hsl(var(--seed-h), 86%, 83%);
+    --md-on-primary: hsl(var(--seed-h), 55%, 22%);
+    --md-primary-cont: hsl(var(--seed-h), 45%, 30%);
+    --md-on-primary-cont: hsl(var(--seed-h), 90%, 91%);
+    --md-sec-cont: hsl(var(--seed-h), 18%, 25%);
+    --md-on-sec-cont: hsl(var(--seed-h), 32%, 90%);
+    --md-tert: hsl(342, 72%, 82%);
+    --md-tert-cont: hsl(342, 42%, 28%);
+    --md-on-tert-cont: hsl(342, 85%, 92%);
+    --md-text: #f3edf7;
+    --md-muted: #b8b0c4;
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--md-bg);
+    color: var(--md-text);
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    font-size: 13.5px;
+    overflow: hidden;
+    transition: background 0.45s var(--ease);
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* Custom M3 Expressive Top App Bar */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px 8px 16px;
+    flex-shrink: 0;
+  }
+
+  .brand-badge {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: transform 0.3s var(--spring);
+  }
+  .brand-badge:hover { transform: rotate(15deg) scale(1.06); }
+  .brand-badge svg {
+    width: 36px;
+    height: 36px;
+    transition: fill 0.25s ease, filter 0.25s ease;
+  }
+  .brand-inner-dot {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #ffe6c2;
+    box-shadow: 0 0 8px rgba(255, 230, 194, 0.85);
+    transition: all 0.2s ease;
+  }
+
+  .title-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .app-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    line-height: 1.15;
+  }
+
+  .conn-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--md-surface-2);
+    color: var(--md-on-sec-cont);
+    border: none;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    max-width: 215px;
+    transition: transform 0.2s var(--spring), background 0.2s ease;
+  }
+  .conn-chip:hover { background: var(--md-surface-3); }
+  .conn-chip:active { transform: scale(0.95); }
+  .conn-chip span.lbl {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .conn-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f2b8b5;
+    flex-shrink: 0;
+  }
+  .conn-dot.ok { background: #a6f7bd; box-shadow: 0 0 8px rgba(166, 247, 189, 0.7); }
+  .conn-dot.wait {
+    background: #fde293;
+    animation: pulseDot 0.9s infinite ease-in-out;
+  }
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.5; }
+  }
+
+  .win-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 12px;
+    border: none;
+    background: var(--md-surface-1);
+    color: var(--md-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s, border-radius 0.2s var(--spring), transform 0.15s var(--spring);
+  }
+  .icon-btn:hover {
+    background: var(--md-surface-3);
+    color: var(--md-text);
+    border-radius: 50%;
+  }
+  .icon-btn:active { transform: scale(0.9); }
+
+  /* Collapsible Device Sheet */
+  .device-sheet {
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    margin: 0 14px;
+    background: var(--md-surface-2);
+    border-radius: 24px;
+    transition: max-height 0.32s var(--ease), opacity 0.25s ease, padding 0.25s ease, margin 0.25s ease;
+    padding: 0 14px;
+    flex-shrink: 0;
+  }
+  .device-sheet.open {
+    max-height: 170px;
+    opacity: 1;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  /* M3 Tonal Cards & Expressive Buttons */
+  .m3-card {
+    background: var(--md-surface-1);
+    border-radius: 26px;
+    padding: 14px;
+    transition: background 0.35s var(--ease);
+  }
+
+  .m3-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--md-surface-2);
+    color: var(--md-text);
+    transition: transform 0.22s var(--spring), border-radius 0.22s var(--spring), background 0.2s ease, color 0.2s ease;
+  }
+  .m3-btn:hover:not(:disabled) { background: var(--md-surface-3); }
+  .m3-btn:active:not(:disabled) { transform: scale(0.94); border-radius: 14px; }
+  .m3-btn:disabled { opacity: 0.45; cursor: default; }
+
+  .m3-btn.filled {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+  .m3-btn.filled:hover:not(:disabled) { filter: brightness(1.06); }
+
+  .m3-btn.tonal {
+    background: var(--md-primary-cont);
+    color: var(--md-on-primary-cont);
+  }
+
+  select, input[type="number"], input[type="time"] {
+    background: var(--md-surface-3);
+    color: var(--md-text);
+    border: none;
+    border-radius: 14px;
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    outline: none;
+  }
+
+  /* Quick Power & Smoothness Strip */
+  .quick-strip {
+    margin: 0 14px 10px;
+    background: var(--md-surface-1);
+    border-radius: 24px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .power-pills {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .zone-pill {
+    border: none;
+    padding: 10px 6px;
+    border-radius: 14px;
+    background: var(--md-surface-2);
+    color: var(--md-muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.28s var(--spring);
+  }
+  .zone-pill.on {
+    border-radius: 999px;
+    background: var(--md-primary-cont);
+    color: var(--md-on-primary-cont);
+  }
+  .zone-pill.front.on {
+    background: #4e3b24;
+    color: #ffddb3;
+  }
+  .zone-pill.back.on {
+    background: var(--md-tert-cont);
+    color: var(--md-on-tert-cont);
+  }
+  .zone-pill:active { transform: scale(0.94); }
+
+  /* M3 Expressive Chunky Slider */
+  .m3-slider-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .m3-slider-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--md-muted);
+    padding: 0 2px;
+  }
+  .m3-slider-head .val-pill {
+    background: var(--md-surface-3);
+    color: var(--md-text);
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .m3-range-box {
+    position: relative;
+    height: 28px;
+    display: flex;
+    align-items: center;
+  }
+  input[type="range"].m3-range {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--md-surface-3);
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+  }
+  input[type="range"].m3-range.cct {
+    background: linear-gradient(90deg, #ff9d42, #fff2dc 50%, #b5d6ff);
+  }
+  input[type="range"].m3-range.compact {
+    height: 10px;
+  }
+  input[type="range"].m3-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 7px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--md-primary);
+    box-shadow: 0 0 0 3px var(--md-surface-1);
+    transition: transform 0.16s var(--spring), width 0.16s var(--spring);
+  }
+  input[type="range"].m3-range.compact::-webkit-slider-thumb {
+    height: 20px;
+    width: 6px;
+  }
+  input[type="range"].m3-range::-webkit-slider-thumb:hover {
+    transform: scaleY(1.1);
+    width: 9px;
+  }
+
+  /* Pages Area */
+  .pages {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    margin: 0 14px;
+  }
+  .page {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 8px;
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+    pointer-events: none;
+    transition: opacity 0.25s var(--ease), transform 0.28s var(--spring);
+  }
+  .page.active {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .page::-webkit-scrollbar { width: 4px; }
+  .page::-webkit-scrollbar-thumb {
+    background: var(--md-surface-3);
+    border-radius: 4px;
+  }
+
+  /* M3 Connected Segmented Button Group */
+  .m3-seg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--md-surface-2);
+    padding: 4px;
+    border-radius: 999px;
+  }
+  .m3-seg button {
+    border: none;
+    background: transparent;
+    color: var(--md-muted);
+    padding: 8px 4px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.22s var(--spring);
+  }
+  .m3-seg button.active {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+
+  /* Preset Chips */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .preset-tile {
+    border: none;
+    border-radius: 18px;
+    padding: 12px 8px;
+    background: var(--md-surface-2);
+    color: var(--md-text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: transform 0.2s var(--spring), border-radius 0.2s var(--spring), background 0.2s ease;
+  }
+  .preset-tile:hover { background: var(--md-surface-3); border-radius: 22px; }
+  .preset-tile:active { transform: scale(0.93); border-radius: 12px; }
+
+  /* RGB Tab */
+  .rgb-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 11px;
+  }
+  .wheel-holder {
+    position: relative;
+    width: 196px;
+    height: 196px;
+    border-radius: 50%;
+    padding: 5px;
+    background: var(--md-surface-2);
+  }
+  #wheelCanvas {
+    display: block;
+    border-radius: 50%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .rgb-action-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .color-pill-readout {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--md-surface-2);
+    border-radius: 999px;
+    padding: 5px 12px 5px 6px;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    min-width: 0;
+  }
+  .color-dot-live {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .rgb-dots-row {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 8px;
+  }
+  .rgb-dot-btn {
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.22s var(--spring), border-radius 0.22s var(--spring);
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.25);
+  }
+  .rgb-dot-btn:hover { transform: scale(1.12); border-radius: 34%; }
+  .rgb-dot-btn:active { transform: scale(0.9); }
+
+  /* Effects Grid */
+  .effects-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    max-height: 245px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .effects-grid::-webkit-scrollbar { width: 4px; }
+  .effects-grid::-webkit-scrollbar-thumb {
+    background: var(--md-surface-3);
+    border-radius: 4px;
+  }
+  .eff-pill {
+    border: none;
+    border-radius: 14px;
+    padding: 10px 12px;
+    background: var(--md-surface-2);
+    color: var(--md-on-sec-cont);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.2s var(--spring);
+  }
+  .eff-pill:hover { background: var(--md-surface-3); }
+  .eff-pill.active {
+    border-radius: 999px;
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+
+  /* Equalizer & Expressive Play Button */
+  .eq-wrap {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 76px;
+    padding: 12px;
+    background: var(--md-surface-2);
+    border-radius: 22px;
+  }
+  .eq-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--md-primary);
+    transition: height 0.06s ease-out;
+  }
+
+  .fab-morph {
+    border: none;
+    width: 100%;
+    padding: 14px;
+    border-radius: 999px;
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-radius 0.28s var(--spring), transform 0.2s var(--spring), background 0.25s ease, color 0.25s ease;
+  }
+  .fab-morph.running {
+    border-radius: 18px;
+    background: var(--md-tert);
+    color: #3e0d1d;
+  }
+  .fab-morph:active { transform: scale(0.96); }
+
+  /* M3 Expressive Timer & Switch */
+  .timer-hero {
+    font-family: "Segoe UI Variable", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-size: 46px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    text-align: center;
+    color: var(--md-primary);
+    line-height: 1.1;
+    padding: 6px 0;
+  }
+
+  .m3-switch {
+    position: relative;
+    width: 50px;
+    height: 30px;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .m3-switch input { opacity: 0; width: 0; height: 0; }
+  .m3-switch-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--md-surface-3);
+    border: 2px solid var(--md-muted);
+    transition: all 0.25s var(--ease);
+  }
+  .m3-switch-thumb {
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--md-muted);
+    transform: translateY(-50%);
+    transition: all 0.25s var(--spring);
+  }
+  .m3-switch input:checked + .m3-switch-track {
+    background: var(--md-primary);
+    border-color: var(--md-primary);
+  }
+  .m3-switch input:checked + .m3-switch-track .m3-switch-thumb {
+    left: 22px;
+    width: 22px;
+    height: 22px;
+    background: var(--md-on-primary);
+  }
+
+  /* Bottom M3 Navigation Bar */
+  .m3-navbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--md-surface-1);
+    padding: 8px 8px 10px;
+    gap: 4px;
+    flex-shrink: 0;
+    border-top-left-radius: 24px;
+    border-top-right-radius: 24px;
+  }
+  .nav-item {
+    border: none;
+    background: transparent;
+    color: var(--md-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .nav-pill {
+    width: 56px;
+    height: 30px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    transition: background 0.25s var(--ease), transform 0.25s var(--spring), width 0.25s var(--spring);
+  }
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+  .nav-item:hover .nav-pill { background: var(--md-surface-2); }
+  .nav-item:active .nav-pill { transform: scale(0.9); }
+  .nav-item.active { color: var(--md-text); }
+  .nav-item.active .nav-pill {
+    background: var(--md-primary-cont);
+    color: var(--md-on-primary-cont);
+    width: 62px;
+  }
+
+  .row { display: flex; align-items: center; gap: 8px; }
+  .grow { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Frameless M3 Expressive Top App Bar (draggable) -->
+  <div class="top-bar pywebview-drag-region">
+    <div class="brand-badge" onclick="toggleDeviceSheet()" title="Настройки устройства">
+      <svg id="scallopSvg" viewBox="0 0 100 100" fill="var(--md-primary)">
+        <path d="M50,4 C56,4 59,11 64,13 C69,15 76,11 81,15 C86,19 84,27 87,32 C90,37 97,40 97,46 C97,52 91,56 91,62 C91,68 95,75 91,80 C87,85 79,84 74,88 C69,92 67,98 61,98 C55,98 51,93 45,93 C39,93 35,98 29,98 C23,98 21,92 16,88 C11,84 3,85 -1,80 C-5,75 -1,68 -1,62 C-1,56 -7,52 -7,46 C-7,40 0,37 3,32 C6,27 4,19 9,15 C14,11 21,15 26,13 C31,11 34,4 40,4 Z" transform="translate(5,0) scale(0.92)"/>
+      </svg>
+      <div class="brand-inner-dot" id="orbFront"></div>
+    </div>
+
+    <div class="title-col pywebview-drag-region">
+      <div class="app-title pywebview-drag-region">Sun Home</div>
+    </div>
+
+    <button class="conn-chip" onclick="toggleDeviceSheet()" title="Открыть выбор лампы и подключения">
+      <span class="conn-dot wait" id="statusDot"></span>
+      <span class="lbl" id="statusText">Подключение...</span>
+    </button>
+
+    <div class="win-actions">
+      <button class="icon-btn" onclick="window.pywebview?.api.minimize_win()" title="Свернуть">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h12v2H6z"/></svg>
+      </button>
+      <button class="icon-btn" onclick="window.pywebview?.api.hide_win()" title="Свернуть в трей">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Collapsible M3 Device Sheet -->
+  <div class="device-sheet" id="deviceSheet">
+    <div class="row" style="margin-bottom:10px;">
+      <select class="grow" id="deviceSelect"></select>
+      <button class="m3-btn" id="scanBtn" onclick="scanDevices()">Поиск</button>
+      <button class="m3-btn filled" id="connectBtn" onclick="toggleConnect()">Подключить</button>
+    </div>
+    <div class="row" style="justify-content:space-between;">
+      <label class="row" style="cursor:pointer;color:var(--md-muted);font-size:12px;">
+        <span class="m3-switch">
+          <input type="checkbox" id="restoreChk" checked onchange="onSettingInput()" />
+          <span class="m3-switch-track"><span class="m3-switch-thumb"></span></span>
+        </span>
+        Применять настройки при подключении
+      </label>
+      <button class="m3-btn" style="padding:6px 12px;font-size:11.5px;color:#f2b8b5;" onclick="window.pywebview?.api.quit_app()">Выйти</button>
+    </div>
+  </div>
+
+  <!-- Compact Power + Smoothness Strip -->
+  <div class="quick-strip">
+    <div class="power-pills">
+      <button class="zone-pill on" id="btnPowerAll" onclick="togglePower('all')">Вся лампа</button>
+      <button class="zone-pill front on" id="btnPowerFront" onclick="togglePower('front')">Передняя</button>
+      <button class="zone-pill back on" id="btnPowerBack" onclick="togglePower('back')">Задняя RGB</button>
+    </div>
+
+    <div class="row" style="gap:10px;padding:0 2px;">
+      <span style="font-size:12px;color:var(--md-muted);white-space:nowrap;">Плавность</span>
+      <div class="m3-range-box grow" style="height:20px;">
+        <input type="range" class="m3-range compact" id="smoothnessSlider" min="0" max="100" value="35" oninput="onSmoothnessChange(true)" onchange="onSmoothnessChange(false)" />
+      </div>
+      <span id="smoothnessVal" style="font-size:12px;font-weight:700;min-width:34px;text-align:right;">35%</span>
+    </div>
+  </div>
+
+  <!-- Main Tab Pages -->
+  <div class="pages">
+    <!-- Page 0: Front Desk Light -->
+    <div class="page active" id="page0">
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="m3-seg" id="frontModeSeg">
+          <button class="active" data-mode="mix" onclick="setFrontMode('mix')">Смешанный</button>
+          <button data-mode="ww" onclick="setFrontMode('ww')">Тёплый (WW)</button>
+          <button data-mode="cw" onclick="setFrontMode('cw')">Холодный (CW)</button>
+        </div>
+
+        <div class="m3-slider-wrap">
+          <div class="m3-slider-head">
+            <span id="frontToneLabel">Тёплый ↔ Холодный</span>
+            <span class="val-pill" id="frontToneVal">WW 128 / CW 127</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range cct" id="frontTone" min="0" max="255" value="127" oninput="onFrontChange(true)" onchange="onFrontChange(false)" />
+          </div>
+        </div>
+
+        <div class="m3-slider-wrap">
+          <div class="m3-slider-head">
+            <span>Яркость передней</span>
+            <span class="val-pill" id="frontBrVal">100%</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range" id="frontBr" min="3" max="100" value="100" oninput="onFrontChange(true)" onchange="onFrontChange(false)" />
+          </div>
+        </div>
+      </div>
+
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:12px;color:var(--md-muted);font-weight:600;">Сценарии для стола</div>
+        <div class="preset-grid">
+          <button class="preset-tile" onclick="applyFrontPreset(255,0,100)">Тёплый 100%</button>
+          <button class="preset-tile" onclick="applyFrontPreset(255,255,100)">Нейтраль 100%</button>
+          <button class="preset-tile" onclick="applyFrontPreset(0,255,100)">Холодный 100%</button>
+          <button class="preset-tile" onclick="applyFrontPreset(127,127,50)">Чтение 50%</button>
+          <button class="preset-tile" onclick="applyFrontPreset(100,200,75)">Работа 75%</button>
+          <button class="preset-tile" onclick="applyFrontPreset(255,0,15)">Ночник 15%</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 1: Rear RGB -->
+    <div class="page" id="page1">
+      <div class="m3-card rgb-hero">
+        <div class="wheel-holder">
+          <canvas id="wheelCanvas" width="186" height="186"></canvas>
+        </div>
+
+        <div class="rgb-action-row">
+          <div class="color-pill-readout">
+            <div class="color-dot-live" id="hexBox" style="background:#00b4ff"></div>
+            <span id="hexText" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#00B4FF</span>
+          </div>
+          <button class="m3-btn" id="pickerBtn" onclick="startPicker()">Пипетка</button>
+          <button class="m3-btn" id="ambiBtn" onclick="toggleAmbilight()">Ambilight</button>
+        </div>
+
+        <div class="row" style="width:100%;">
+          <span style="font-size:12px;color:var(--md-muted);white-space:nowrap;">Монитор</span>
+          <select class="grow" id="ambiMonitor" onchange="onAmbiMonitorChange()"></select>
+        </div>
+
+        <div class="m3-slider-wrap" style="width:100%;">
+          <div class="m3-slider-head">
+            <span>Яркость RGB</span>
+            <span class="val-pill" id="rgbBrVal">100%</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range" id="rgbBr" min="3" max="100" value="100" oninput="onRgbBrChange(true)" onchange="onRgbBrChange(false)" />
+          </div>
+        </div>
+      </div>
+
+      <div class="m3-card">
+        <div class="rgb-dots-row" id="rgbPresets"></div>
+      </div>
+    </div>
+
+    <!-- Page 2: Effects -->
+    <div class="page" id="page2">
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="effects-grid" id="effectsGrid"></div>
+
+        <div class="m3-slider-wrap">
+          <div class="m3-slider-head">
+            <span>Скорость эффекта</span>
+            <span class="val-pill" id="effSpeedVal">65%</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range" id="effSpeed" min="0" max="100" value="65" oninput="onEffectSlider(true)" onchange="onEffectSlider(false)" />
+          </div>
+        </div>
+
+        <div class="m3-slider-wrap">
+          <div class="m3-slider-head">
+            <span>Яркость эффекта</span>
+            <span class="val-pill" id="effBrVal">100%</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range" id="effBr" min="3" max="100" value="100" oninput="onEffectBrSync(true)" onchange="onEffectBrSync(false)" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page 3: Music Sync -->
+    <div class="page" id="page3">
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="eq-wrap" id="eqBars"></div>
+
+        <div class="row">
+          <span style="width:92px;color:var(--md-muted);font-size:12px;">Источник</span>
+          <select class="grow" id="audioSource" onchange="onAudioParams()">
+            <option value="loopback">Системный звук ПК (WASAPI)</option>
+            <option value="mic">Микрофон</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <span style="width:92px;color:var(--md-muted);font-size:12px;">Режим</span>
+          <select class="grow" id="audioMode" onchange="onAudioParams()">
+            <option value="disco">Диско (цвета под бас)</option>
+            <option value="pulse">Пульсация выбранным цветом</option>
+            <option value="spectrum">Спектр (Бас / Средние / Высокие)</option>
+          </select>
+        </div>
+
+        <div class="m3-slider-wrap">
+          <div class="m3-slider-head">
+            <span>Чувствительность</span>
+            <span class="val-pill" id="sensVal">1.5x</span>
+          </div>
+          <div class="m3-range-box">
+            <input type="range" class="m3-range" id="audioSens" min="5" max="40" value="15" oninput="onAudioParams()" />
+          </div>
+        </div>
+
+        <button class="fab-morph" id="musicBtn" onclick="toggleMusic()">Запустить светомузыку</button>
+      </div>
+    </div>
+
+    <!-- Page 4: Timers -->
+    <div class="page" id="page4">
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:12px;color:var(--md-muted);font-weight:600;">Таймер обратного отсчёта</div>
+        <div class="timer-hero" id="cdDisplay">-- : --</div>
+        <div class="row">
+          <select class="grow" id="cdAction" onchange="onSettingInput()">
+            <option value="off">Выключить лампу</option>
+            <option value="on">Включить лампу</option>
+          </select>
+          <input type="number" id="cdMinutes" min="1" max="720" value="30" style="width:74px;" onchange="onSettingInput()" />
+          <span style="color:var(--md-muted);font-size:12px;">мин</span>
+          <button class="m3-btn filled" id="cdBtn" onclick="toggleCountdown()">Старт</button>
+        </div>
+      </div>
+
+      <div class="m3-card" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:12px;color:var(--md-muted);font-weight:600;">Ежедневное расписание</div>
+        <div class="row">
+          <span class="grow" style="font-size:13px;">Включать лампу в</span>
+          <input type="time" id="schOnTime" value="19:00" onchange="onSettingInput()" />
+          <label class="m3-switch">
+            <input type="checkbox" id="schOnChk" onchange="onSettingInput()" />
+            <span class="m3-switch-track"><span class="m3-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="row">
+          <span class="grow" style="font-size:13px;">Выключать лампу в</span>
+          <input type="time" id="schOffTime" value="23:30" onchange="onSettingInput()" />
+          <label class="m3-switch">
+            <input type="checkbox" id="schOffChk" onchange="onSettingInput()" />
+            <span class="m3-switch-track"><span class="m3-switch-thumb"></span></span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Material 3 Bottom Navigation Bar -->
+  <nav class="m3-navbar">
+    <button class="nav-item active" onclick="switchTab(0)">
+      <div class="nav-pill">
+        <svg viewBox="0 0 24 24"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+      </div>
+      <span>Стол</span>
+    </button>
+    <button class="nav-item" onclick="switchTab(1)">
+      <div class="nav-pill">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+      </div>
+      <span>RGB</span>
+    </button>
+    <button class="nav-item" onclick="switchTab(2)">
+      <div class="nav-pill">
+        <svg viewBox="0 0 24 24"><path d="M7.5 5.6L10 7 8.6 4.5 10 2 7.5 3.4 5 2l1.4 2.5L5 7zm12 9.8L17 14l1.4 2.5L17 19l2.5-1.4L22 19l-1.4-2.5L22 14zM22 2l-2.5 1.4L17 2l1.4 2.5L17 7l2.5-1.4L22 7l-1.4-2.5zm-7.63 5.29a.996.996 0 0 0-1.41 0L1.29 18.96a.996.996 0 0 0 0 1.41l2.34 2.34c.39.39 1.02.39 1.41 0L16.7 11.05a.996.996 0 0 0 0-1.41l-2.33-2.35z"/></svg>
+      </div>
+      <span>Эффекты</span>
+    </button>
+    <button class="nav-item" onclick="switchTab(3)">
+      <div class="nav-pill">
+        <svg viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+      </div>
+      <span>Музыка</span>
+    </button>
+    <button class="nav-item" onclick="switchTab(4)">
+      <div class="nav-pill">
+        <svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+      </div>
+      <span>Таймер</span>
+    </button>
+  </nav>
+</div>
+
+<script>
+const RGB_PRESETS = [
+  ["Красный", [255, 45, 45]],
+  ["Оранжевый", [255, 130, 20]],
+  ["Жёлтый", [255, 220, 30]],
+  ["Зелёный", [45, 225, 90]],
+  ["Бирюза", [20, 215, 215]],
+  ["Синий", [55, 115, 255]],
+  ["Фиолет", [180, 95, 255]],
+  ["Розовый", [255, 70, 165]],
+];
+
+const state = {
+  connected: false,
+  powerAll: true,
+  powerFront: true,
+  powerBack: true,
+  frontMode: "mix",
+  frontWW: 128,
+  frontCW: 127,
+  frontBr: 100,
+  rgb: [0, 180, 255],
+  rgbBr: 100,
+  backMode: "color",
+  effectId: 1,
+  effectSpeed: 65,
+  musicRunning: false,
+  ambiRunning: false,
+  activeTab: 0,
+  hue: 0.55,
+  sat: 1.0,
+};
+
+// Build circular RGB swatches
+const rgbPresetsEl = document.getElementById("rgbPresets");
+RGB_PRESETS.forEach(([name, rgb]) => {
+  const b = document.createElement("button");
+  b.className = "rgb-dot-btn";
+  b.title = name;
+  b.style.background = `rgb(${rgb})`;
+  b.onclick = () => applyRgbPreset(rgb);
+  rgbPresetsEl.appendChild(b);
+});
+
+const effectsGrid = document.getElementById("effectsGrid");
+for (let i = 1; i <= 32; i++) {
+  const b = document.createElement("button");
+  b.className = "eff-pill" + (i === 1 ? " active" : "");
+  b.dataset.id = i;
+  b.textContent = `Режим ${String(i).padStart(2, "0")}`;
+  b.onclick = () => selectEffect(i);
+  effectsGrid.appendChild(b);
+}
+
+const eqBarsEl = document.getElementById("eqBars");
+const eqBars = [];
+for (let i = 0; i < 16; i++) {
+  const bar = document.createElement("div");
+  bar.className = "eq-bar";
+  eqBarsEl.appendChild(bar);
+  eqBars.push(bar);
+}
+
+// Color Wheel Canvas
+const canvas = document.getElementById("wheelCanvas");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height, CX = W / 2, CY = H / 2, R = W / 2 - 4;
+let wheelImgData = null;
+
+function hsvToRgb(h, s, v) {
+  const i = Math.floor(h * 6), f = h * 6 - i;
+  const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+  let r, g, b;
+  switch (i % 6) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    case 5: r = v; g = p; b = q; break;
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0, s = max === 0 ? 0 : d / max;
+  if (d !== 0) {
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h /= 6;
+  }
+  return [h, s, max];
+}
+
+function buildWheelCache() {
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - CX, dy = y - CY;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= R) {
+        const sat = dist / R;
+        const hue = ((Math.atan2(dy, dx) / (2 * Math.PI)) + 1) % 1;
+        const [r, g, b] = hsvToRgb(hue, sat, 1);
+        const idx = (y * W + x) * 4;
+        d[idx] = r; d[idx + 1] = g; d[idx + 2] = b;
+        d[idx + 3] = dist <= R - 1.2 ? 255 : Math.max(0, Math.round((R - dist) / 1.2 * 255));
+      }
+    }
+  }
+  wheelImgData = img;
+}
+buildWheelCache();
+
+function drawWheel() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.putImageData(wheelImgData, 0, 0);
+  const angle = state.hue * 2 * Math.PI;
+  const px = CX + Math.cos(angle) * state.sat * R;
+  const py = CY + Math.sin(angle) * state.sat * R;
+  ctx.beginPath();
+  ctx.arc(px, py, 8, 0, Math.PI * 2);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(0,0,0,0.75)";
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+}
+drawWheel();
+
+let draggingWheel = false;
+function pickWheel(ev, stream) {
+  const rect = canvas.getBoundingClientRect();
+  const dx = ev.clientX - rect.left - CX;
+  const dy = ev.clientY - rect.top - CY;
+  state.sat = Math.min(1, Math.hypot(dx, dy) / R);
+  state.hue = ((Math.atan2(dy, dx) / (2 * Math.PI)) + 1) % 1;
+  const rgb = hsvToRgb(state.hue, state.sat, 1);
+  state.rgb = rgb;
+  state.backMode = "color";
+  drawWheel();
+  updateDynamicTheme();
+  window.pywebview?.api.set_rgb(rgb[0], rgb[1], rgb[2], state.rgbBr, stream);
+}
+canvas.addEventListener("pointerdown", (e) => {
+  draggingWheel = true;
+  canvas.setPointerCapture(e.pointerId);
+  pickWheel(e, true);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (draggingWheel) pickWheel(e, true);
+});
+canvas.addEventListener("pointerup", (e) => {
+  if (draggingWheel) {
+    draggingWheel = false;
+    pickWheel(e, false);
+    scheduleSave();
+  }
+});
+
+// Material You Dynamic Theme & Visualizers
+let lastThemeTick = 0;
+function updateDynamicTheme(force = false) {
+  const [r, g, b] = state.rgb;
+  const hex = "#" + [r, g, b].map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+  document.getElementById("hexBox").style.background = hex;
+  document.getElementById("hexText").textContent = `${hex} · ${r},${g},${b}`;
+
+  const scallop = document.getElementById("scallopSvg");
+  scallop.style.fill = state.powerAll && state.powerBack ? `rgb(${r},${g},${b})` : "var(--md-surface-3)";
+
+  const totalW = Math.max(1, state.frontWW + state.frontCW);
+  const cwRatio = state.frontCW / totalW;
+  const fr = Math.round(255 * (1 - cwRatio) + 215 * cwRatio);
+  const fg = Math.round(185 * (1 - cwRatio) + 232 * cwRatio);
+  const fb = Math.round(110 * (1 - cwRatio) + 255 * cwRatio);
+  const orbFront = document.getElementById("orbFront");
+  orbFront.style.background = `rgb(${fr},${fg},${fb})`;
+  orbFront.style.opacity = state.powerAll && state.powerFront ? (0.3 + 0.7 * (state.frontBr / 100)) : 0.15;
+
+  const now = performance.now();
+  if (force || now - lastThemeTick > 140) {
+    lastThemeTick = now;
+    const [h, s] = rgbToHsv(r, g, b);
+    const seedHue = s > 0.12 ? Math.round(h * 360) : 266;
+    document.documentElement.style.setProperty("--seed-h", seedHue);
+  }
+}
+
+function toggleDeviceSheet() {
+  document.getElementById("deviceSheet").classList.toggle("open");
+}
+
+function switchTab(idx) {
+  state.activeTab = idx;
+  document.querySelectorAll(".m3-navbar .nav-item").forEach((b, i) => b.classList.toggle("active", i === idx));
+  document.querySelectorAll(".page").forEach((p, i) => p.classList.toggle("active", i === idx));
+  scheduleSave();
+}
+
+function renderPowerButtons() {
+  document.getElementById("btnPowerAll").classList.toggle("on", state.powerAll);
+  document.getElementById("btnPowerFront").classList.toggle("on", state.powerFront);
+  document.getElementById("btnPowerBack").classList.toggle("on", state.powerBack);
+  updateDynamicTheme(true);
+}
+
+function togglePower(zone) {
+  if (zone === "all") state.powerAll = !state.powerAll;
+  if (zone === "front") state.powerFront = !state.powerFront;
+  if (zone === "back") state.powerBack = !state.powerBack;
+  renderPowerButtons();
+  const val = zone === "all" ? state.powerAll : (zone === "front" ? state.powerFront : state.powerBack);
+  window.pywebview?.api.set_power(zone, val);
+  scheduleSave();
+}
+
+function setFrontMode(mode) {
+  state.frontMode = mode;
+  document.querySelectorAll("#frontModeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  onFrontChange(false);
+}
+
+function onFrontChange(stream) {
+  const tone = parseInt(document.getElementById("frontTone").value, 10);
+  const br = parseInt(document.getElementById("frontBr").value, 10);
+  state.frontBr = br;
+  document.getElementById("frontBrVal").textContent = `${br}%`;
+
+  let ww = 0, cw = 0;
+  if (state.frontMode === "ww") {
+    ww = tone; cw = 0;
+    document.getElementById("frontToneLabel").textContent = "Тёплый (WW)";
+  } else if (state.frontMode === "cw") {
+    ww = 0; cw = tone;
+    document.getElementById("frontToneLabel").textContent = "Холодный (CW)";
+  } else {
+    cw = tone; ww = 255 - tone;
+    document.getElementById("frontToneLabel").textContent = "Тёплый ↔ Холодный";
+  }
+  state.frontWW = ww; state.frontCW = cw;
+  state.powerFront = true;
+  document.getElementById("frontToneVal").textContent = `WW ${ww} / CW ${cw}`;
+  renderPowerButtons();
+  window.pywebview?.api.set_front_white(ww, cw, br, stream);
+  if (!stream) scheduleSave();
+}
+
+function applyFrontPreset(ww, cw, br) {
+  state.frontWW = ww; state.frontCW = cw; state.frontBr = br;
+  state.powerFront = true;
+  document.getElementById("frontBr").value = br;
+  document.getElementById("frontBrVal").textContent = `${br}%`;
+  document.getElementById("frontToneVal").textContent = `WW ${ww} / CW ${cw}`;
+  renderPowerButtons();
+  window.pywebview?.api.set_front_white(ww, cw, br, false);
+  scheduleSave();
+}
+
+function applyRgbPreset(rgb) {
+  state.rgb = [...rgb];
+  state.backMode = "color";
+  state.powerBack = true;
+  const [h, s] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  state.hue = h; state.sat = s;
+  drawWheel();
+  renderPowerButtons();
+  window.pywebview?.api.set_rgb(rgb[0], rgb[1], rgb[2], state.rgbBr, false);
+  scheduleSave();
+}
+
+function onRgbBrChange(stream) {
+  const br = parseInt(document.getElementById("rgbBr").value, 10);
+  state.rgbBr = br;
+  document.getElementById("rgbBrVal").textContent = `${br}%`;
+  document.getElementById("effBr").value = br;
+  document.getElementById("effBrVal").textContent = `${br}%`;
+  updateDynamicTheme();
+  if (state.backMode === "effect") {
+    window.pywebview?.api.set_effect(state.effectId, state.effectSpeed, br, stream);
+  } else {
+    window.pywebview?.api.set_rgb(state.rgb[0], state.rgb[1], state.rgb[2], br, stream);
+  }
+  if (!stream) scheduleSave();
+}
+
+function selectEffect(id) {
+  state.effectId = id;
+  state.backMode = "effect";
+  state.powerBack = true;
+  document.querySelectorAll(".eff-pill").forEach(b => b.classList.toggle("active", parseInt(b.dataset.id, 10) === id));
+  renderPowerButtons();
+  window.pywebview?.api.set_effect(id, state.effectSpeed, state.rgbBr, false);
+  scheduleSave();
+}
+
+function onEffectSlider(stream) {
+  const sp = parseInt(document.getElementById("effSpeed").value, 10);
+  state.effectSpeed = sp;
+  state.backMode = "effect";
+  document.getElementById("effSpeedVal").textContent = `${sp}%`;
+  window.pywebview?.api.set_effect(state.effectId, sp, state.rgbBr, stream);
+  if (!stream) scheduleSave();
+}
+
+function onEffectBrSync(stream) {
+  const br = parseInt(document.getElementById("effBr").value, 10);
+  document.getElementById("rgbBr").value = br;
+  onRgbBrChange(stream);
+}
+
+function startPicker() {
+  const btn = document.getElementById("pickerBtn");
+  btn.disabled = true;
+  btn.textContent = "Наведите...";
+  window.pywebview?.api.start_picker();
+}
+
+function toggleAmbilight() {
+  state.ambiRunning = !state.ambiRunning;
+  const btn = document.getElementById("ambiBtn");
+  btn.classList.toggle("filled", state.ambiRunning);
+  btn.textContent = state.ambiRunning ? "Ambilight ВКЛ" : "Ambilight";
+  const monIdx = parseInt(document.getElementById("ambiMonitor").value || "1", 10);
+  window.pywebview?.api.toggle_ambilight(state.ambiRunning, state.rgbBr, monIdx);
+}
+
+function onAmbiMonitorChange() {
+  const monIdx = parseInt(document.getElementById("ambiMonitor").value || "1", 10);
+  window.pywebview?.api.set_ambi_monitor(monIdx);
+  scheduleSave();
+}
+
+function onSmoothnessChange(stream) {
+  const val = parseInt(document.getElementById("smoothnessSlider").value, 10);
+  document.getElementById("smoothnessVal").textContent = `${val}%`;
+  window.pywebview?.api.set_smoothness(val);
+  if (!stream) scheduleSave();
+}
+
+function onAudioParams() {
+  const src = document.getElementById("audioSource").value;
+  const mode = document.getElementById("audioMode").value;
+  const sens = parseInt(document.getElementById("audioSens").value, 10);
+  document.getElementById("sensVal").textContent = `${(sens / 10).toFixed(1)}x`;
+  window.pywebview?.api.update_audio(src, mode, sens / 10.0, state.rgb);
+  scheduleSave();
+}
+
+function toggleMusic() {
+  state.musicRunning = !state.musicRunning;
+  const btn = document.getElementById("musicBtn");
+  btn.classList.toggle("running", state.musicRunning);
+  btn.textContent = state.musicRunning ? "Остановить светомузыку" : "Запустить светомузыку";
+  if (!state.musicRunning) eqBars.forEach(b => b.style.height = "8px");
+  onAudioParams();
+  window.pywebview?.api.toggle_music(state.musicRunning);
+}
+
+function toggleCountdown() {
+  const act = document.getElementById("cdAction").value;
+  const mins = parseInt(document.getElementById("cdMinutes").value, 10) || 30;
+  window.pywebview?.api.toggle_countdown(act, mins);
+}
+
+function scanDevices() {
+  const btn = document.getElementById("scanBtn");
+  btn.disabled = true; btn.textContent = "Поиск...";
+  window.pywebview?.api.scan_devices();
+}
+
+function toggleConnect() {
+  const sel = document.getElementById("deviceSelect");
+  window.pywebview?.api.toggle_connect(sel.value);
+}
+
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushSettings, 350);
+}
+function onSettingInput() { scheduleSave(); }
+
+function pushSettings() {
+  if (!window.pywebview) return;
+  const sel = document.getElementById("deviceSelect");
+  window.pywebview.api.save_ui_settings({
+    device_address: sel.value,
+    device_label: sel.options[sel.selectedIndex]?.text || "",
+    restore_on_connect: document.getElementById("restoreChk").checked,
+    smoothness: parseInt(document.getElementById("smoothnessSlider").value, 10),
+    active_tab: state.activeTab,
+    front_on: state.powerFront,
+    front_mode: state.frontMode,
+    front_tone: parseInt(document.getElementById("frontTone").value, 10),
+    front_brightness: state.frontBr,
+    front_ww: state.frontWW,
+    front_cw: state.frontCW,
+    back_on: state.powerBack,
+    active_back_mode: state.backMode,
+    rgb: state.rgb,
+    rgb_brightness: state.rgbBr,
+    effect_id: state.effectId,
+    effect_speed: state.effectSpeed,
+    ambi_monitor: parseInt(document.getElementById("ambiMonitor").value || "1", 10),
+    audio_source: document.getElementById("audioSource").value,
+    audio_mode: document.getElementById("audioMode").value,
+    audio_sensitivity: parseInt(document.getElementById("audioSens").value, 10),
+    cd_action: document.getElementById("cdAction").value,
+    cd_minutes: parseInt(document.getElementById("cdMinutes").value, 10) || 30,
+    sch_on_enabled: document.getElementById("schOnChk").checked,
+    sch_on_time: document.getElementById("schOnTime").value,
+    sch_off_enabled: document.getElementById("schOffChk").checked,
+    sch_off_time: document.getElementById("schOffTime").value,
+  });
+}
+
+// Callbacks from Python
+window.appCallbacks = {
+  onConnection(connected, connecting, msg) {
+    state.connected = connected;
+    const dot = document.getElementById("statusDot");
+    dot.className = "conn-dot" + (connected ? " ok" : (connecting ? " wait" : ""));
+    const shortMsg = connected ? "Подключено" : (connecting ? "Поиск..." : msg);
+    document.getElementById("statusText").textContent = shortMsg;
+    document.getElementById("statusText").title = msg;
+    const btn = document.getElementById("connectBtn");
+    btn.disabled = connecting;
+    btn.textContent = connected ? "Отключить" : "Подключить";
+  },
+  onDevices(list, selectedAddr) {
+    const btn = document.getElementById("scanBtn");
+    btn.disabled = false; btn.textContent = "Поиск";
+    const sel = document.getElementById("deviceSelect");
+    sel.innerHTML = "";
+    list.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d.address;
+      opt.textContent = d.label;
+      if (d.address === selectedAddr) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  },
+  onState(powerAll, rgb, mode) {
+    state.powerAll = powerAll;
+    if (rgb) {
+      state.rgb = rgb;
+      const [h, s] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      state.hue = h; state.sat = s;
+      drawWheel();
+    }
+    if (mode >= 1 && mode <= 32) {
+      state.backMode = "effect"; state.effectId = mode;
+      document.querySelectorAll(".eff-pill").forEach(b => b.classList.toggle("active", parseInt(b.dataset.id, 10) === mode));
+    }
+    renderPowerButtons();
+  },
+  onPickerDone(rgb) {
+    const btn = document.getElementById("pickerBtn");
+    btn.disabled = false; btn.textContent = "Пипетка";
+    if (rgb) applyRgbPreset(rgb);
+  },
+  onLiveColor(rgb, level) {
+    state.rgb = rgb;
+    updateDynamicTheme(false);
+    if (typeof level === "number") {
+      eqBars.forEach((bar, i) => {
+        const wave = 0.42 + 0.58 * Math.sin(Date.now() * 0.013 + i * 0.65);
+        const h = Math.max(8, Math.min(54, Math.round(8 + level * wave * 46)));
+        bar.style.height = `${h}px`;
+      });
+    }
+  },
+  onLiveStopped(kind, errMsg) {
+    if (kind === "music") {
+      state.musicRunning = false;
+      const btn = document.getElementById("musicBtn");
+      btn.classList.remove("running");
+      btn.textContent = "Запустить светомузыку";
+      eqBars.forEach(b => b.style.height = "8px");
+    }
+    if (kind === "ambi") {
+      state.ambiRunning = false;
+      const btn = document.getElementById("ambiBtn");
+      btn.classList.remove("filled");
+      btn.textContent = "Ambilight";
+      if (errMsg) {
+        document.getElementById("statusText").textContent = "Ошибка Ambilight";
+        document.getElementById("statusText").title = errMsg;
+      }
+    }
+  },
+  onCountdown(running, text) {
+    document.getElementById("cdBtn").textContent = running ? "Стоп" : "Старт";
+    document.getElementById("cdDisplay").textContent = text.replace(":", " : ");
+  },
+  applySavedSettings(data, devices, monitors) {
+    window.appCallbacks.onDevices(devices, data.device_address);
+    const monSel = document.getElementById("ambiMonitor");
+    monSel.innerHTML = "";
+    (monitors || []).forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = m.index;
+      opt.textContent = m.label;
+      if (m.index === data.ambi_monitor) opt.selected = true;
+      monSel.appendChild(opt);
+    });
+    document.getElementById("restoreChk").checked = !!data.restore_on_connect;
+    const sm = data.smoothness ?? 35;
+    document.getElementById("smoothnessSlider").value = sm;
+    document.getElementById("smoothnessVal").textContent = `${sm}%`;
+    switchTab(data.active_tab || 0);
+
+    state.powerFront = data.front_on !== false;
+    state.powerBack = data.back_on !== false;
+    state.frontMode = data.front_mode || "mix";
+    document.querySelectorAll("#frontModeSeg button").forEach(b => b.classList.toggle("active", b.dataset.mode === state.frontMode));
+    document.getElementById("frontTone").value = data.front_tone ?? 127;
+    state.frontBr = data.front_brightness ?? 100;
+    document.getElementById("frontBr").value = state.frontBr;
+    document.getElementById("frontBrVal").textContent = `${state.frontBr}%`;
+    state.frontWW = data.front_ww ?? 128;
+    state.frontCW = data.front_cw ?? 127;
+    document.getElementById("frontToneVal").textContent = `WW ${state.frontWW} / CW ${state.frontCW}`;
+
+    state.backMode = data.active_back_mode || "color";
+    state.rgb = data.rgb || [0, 180, 255];
+    const [h, s] = rgbToHsv(state.rgb[0], state.rgb[1], state.rgb[2]);
+    state.hue = h; state.sat = s;
+    drawWheel();
+
+    state.rgbBr = data.rgb_brightness ?? 100;
+    document.getElementById("rgbBr").value = state.rgbBr;
+    document.getElementById("rgbBrVal").textContent = `${state.rgbBr}%`;
+    document.getElementById("effBr").value = state.rgbBr;
+    document.getElementById("effBrVal").textContent = `${state.rgbBr}%`;
+
+    state.effectId = data.effect_id ?? 1;
+    state.effectSpeed = data.effect_speed ?? 65;
+    document.getElementById("effSpeed").value = state.effectSpeed;
+    document.getElementById("effSpeedVal").textContent = `${state.effectSpeed}%`;
+    document.querySelectorAll(".eff-pill").forEach(b => b.classList.toggle("active", parseInt(b.dataset.id, 10) === state.effectId));
+
+    document.getElementById("audioSource").value = data.audio_source || "loopback";
+    document.getElementById("audioMode").value = data.audio_mode || "disco";
+    const sens = data.audio_sensitivity ?? 15;
+    document.getElementById("audioSens").value = sens;
+    document.getElementById("sensVal").textContent = `${(sens / 10).toFixed(1)}x`;
+
+    document.getElementById("cdAction").value = data.cd_action || "off";
+    document.getElementById("cdMinutes").value = data.cd_minutes ?? 30;
+    document.getElementById("schOnChk").checked = !!data.sch_on_enabled;
+    document.getElementById("schOnTime").value = data.sch_on_time || "19:00";
+    document.getElementById("schOffChk").checked = !!data.sch_off_enabled;
+    document.getElementById("schOffTime").value = data.sch_off_time || "23:30";
+
+    renderPowerButtons();
+  }
+};
+
+async function pollLoop() {
+  try {
+    const events = await window.pywebview.api.poll_events();
+    if (Array.isArray(events)) {
+      for (const [kind, p] of events) {
+        if (kind === "connection") {
+          window.appCallbacks.onConnection(p.connected, p.connecting, p.msg);
+        } else if (kind === "devices") {
+          window.appCallbacks.onDevices(p.list, p.selected);
+        } else if (kind === "state") {
+          window.appCallbacks.onState(p.powerAll, p.rgb, p.mode);
+        } else if (kind === "pickerDone") {
+          window.appCallbacks.onPickerDone(p);
+        } else if (kind === "liveColor") {
+          window.appCallbacks.onLiveColor(p.rgb, p.level);
+        } else if (kind === "liveStopped") {
+          window.appCallbacks.onLiveStopped(p.kind, p.err);
+        } else if (kind === "countdown") {
+          window.appCallbacks.onCountdown(p.running, p.text);
+        }
+      }
+    }
+  } catch (_e) {
+  }
+  setTimeout(pollLoop, 45);
+}
+
+window.addEventListener("pywebviewready", async () => {
+  try {
+    const init = await window.pywebview.api.on_ui_ready();
+    if (init) {
+      window.appCallbacks.applySavedSettings(init.settings || {}, init.devices || [], init.monitors || []);
+    }
+  } catch (_e) {
+  }
+  pollLoop();
+});
+</script>
+</body>
+</html>
